@@ -167,15 +167,12 @@ def validate_value(value: Any, tp: Any, *, section: dict, metadata: dict,
             raise ValueError(f'{path}: evidence excerpt must be a string')
         if not quote.strip():
             raise ValueError(f'{path}: evidence excerpt must not be blank')
-        position = section['text'].find(quote)
-        is_exact = position >= 0
-        start = section['start'] + position if is_exact else None
+        if quote not in section['text']:
+            raise ValueError(f'{path}: evidence excerpt does not occur in the source section')
         return ontology.Evidence(
             source_id=metadata['source_id'], document_title=metadata['record_name'],
             section_title=section['title'], section_id=section['section_id'],
-            exact_text=quote, span_start=start,
-            span_end=start + len(quote) if is_exact else None,
-            language=metadata['language'], is_exact=is_exact)
+            exact_text=quote, language=metadata['language'])
     if is_dataclass(tp):
         if not isinstance(value, dict):
             raise ValueError(f'{path}: expected an object')

@@ -42,7 +42,7 @@ class OntologyTests(unittest.TestCase):
                     self.assertIs(attributes[name].default_factory, MISSING)
 
     def test_renamed_fields_and_minimal_construction(self):
-        evidence = [ontology.Evidence(source_id='source', exact_text='Excerpt', is_exact=True)]
+        evidence = [ontology.Evidence(source_id='source', exact_text='Excerpt')]
         for cls in (ontology.Indication, ontology.Contraindication):
             statement = cls(evidence=evidence, conditions=['condition'])
             self.assertEqual(statement.conditions, ['condition'])
@@ -69,7 +69,6 @@ class OntologyTests(unittest.TestCase):
         text = 'Example source statement'
         evidence = ontology.Evidence(
             source_id='source', exact_text=text, section_id='smpc:1:4.2@0',
-            span_start=0, span_end=len(text), is_exact=True,
         )
         population = ontology.Population(evidence=[evidence], name='Source group')
         dose = ontology.DoseRecommendation(
@@ -105,7 +104,7 @@ class OntologyTests(unittest.TestCase):
         self.assertIsNone(data['adverse_reactions'][0]['severity'])
         self.assertEqual(data['identity_evidence']['name'][0]['section_id'], 'smpc:1:4.2@0')
         self.assertNotEqual(data['manufacturer'], data['marketing_authorisation_holder'])
-        self.assertEqual(text[evidence.span_start:evidence.span_end], evidence.exact_text)
+        self.assertEqual(evidence.exact_text, text)
 
 
 if __name__ == '__main__':

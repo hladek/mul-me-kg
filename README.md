@@ -295,16 +295,13 @@ Mark exact evidence spans for the applicable attributes. Span offsets in Label
 Studio are relative to `section_text`; add `section_start` for offsets into the
 source document. Overlapping spans are allowed.
 
-After every section, the pipeline validates response types, checks each evidence
-excerpt against the exact section text, and assigns source IDs in Python.
-Matching excerpts have `is_exact=true` and document-relative character offsets.
-Supplied unmatched excerpts retain their text with `is_exact=false` and null
-offsets. A clinical statement with missing, null, or blank evidence is rejected;
-identity evidence remains optional. Evidence is preserved when duplicate facts
-are merged.
-An exact match verifies source location, not whether an excerpt semantically
-supports every extracted attribute. For repeated identical excerpts,
-offsets identify the first match within the section.
+After every section, the pipeline validates response types, checks that each
+evidence excerpt occurs in the exact section text, and assigns source IDs in
+Python. Missing, null, blank, or unmatched evidence is rejected for clinical
+statements; identity evidence remains optional. Evidence stores the excerpt
+and source metadata without character offsets. Evidence is preserved when
+duplicate facts are merged. A matching excerpt verifies source location, not
+whether it semantically supports every extracted attribute.
 
 Local normalization applies Unicode NFC and whitespace cleanup to extracted
 values while preserving exact evidence text. It removes identical entries and

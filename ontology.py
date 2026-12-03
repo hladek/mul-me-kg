@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 
 
 @dataclass(kw_only=True)
-class Evidence:
+class Paragraph:
     """An exact source excerpt supporting a statement from any SmPC section."""
 
     # Identifier of the source document in the ingestion pipeline.
@@ -39,16 +39,8 @@ class Evidence:
     section_id: str | None = None
     # Verbatim excerpt, preserving language, units, and qualifiers.
     exact_text: str
-    # Zero-based start character offset in the original document
-    # text, when available. Use document offsets rather than chunk offsets.
-    span_start: int | None = None
-    # Exclusive end character offset in the same text; when both
-    # offsets are known, text[span_start:span_end] equals exact_text.
-    span_end: int | None = None
     # Source language code, such as "sk" or "en", when known.
     language: str | None = None
-    # is true if exact text is present in the original section, false otherwise
-    is_exact: bool
 
 @dataclass(kw_only=True)
 class Statement:
@@ -56,20 +48,12 @@ class Statement:
 
     # One or more source excerpts supporting the statement and its populated
     # attributes. Every extracted statement must have evidence.
-    evidence: list[Evidence]
-
-@dataclass(kw_only=True)
-class Population(Statement):
-    """A patient group explicitly described in the relevant clinical section.
-
-    Inherits evidence from Statement. Populations may qualify
-    indications (4.1), dosing (4.2), contraindications (4.3), warnings (4.4),
-    reproductive considerations (4.6), or adverse reactions (4.8).
-    """
-
-    # Source description of the group, preserving stated age or weight
-    # limits, organ impairment, pregnancy status, or other qualifiers.
-    name: str
+    paragraph: Paragraph
+    text: str
+    #  start of text span in paragraph
+    span_start: int
+    # end of text span inparagraph
+    span_end: int
 
 @dataclass(kw_only=True)
 class Indication(Statement):

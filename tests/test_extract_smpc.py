@@ -21,36 +21,30 @@ class EvidenceValidationTests(unittest.TestCase):
         return validate_value(value, ontology.Evidence,
                               section=self.section, metadata=self.metadata)
 
-    def test_exact_excerpt_has_document_offsets(self):
+    def test_exact_excerpt_keeps_source_metadata(self):
         quote = 'Exact source excerpt.'
         evidence = self.validate_evidence({'exact_text': quote})
-        self.assertTrue(evidence.is_exact)
-        self.assertEqual(evidence.span_start, 108)
-        self.assertEqual(evidence.span_end, 108 + len(quote))
+        self.assertEqual(evidence.exact_text, quote)
         self.assertEqual(evidence.source_id, 'source')
         self.assertEqual(evidence.section_id, self.section['section_id'])
 
-    def test_unmatched_excerpt_is_preserved_without_offsets(self):
+    def test_unmatched_excerpt_is_rejected(self):
         quote = '  Nonverbatim excerpt.  '
-        evidence = self.validate_evidence({'exact_text': quote})
-        self.assertFalse(evidence.is_exact)
-        self.assertEqual(evidence.exact_text, quote)
-        self.assertIsNone(evidence.span_start)
-        self.assertIsNone(evidence.span_end)
+        with self.assertRaises(ValueError):
+            self.validate_evidence({'exact_text': quote})
 
     def test_mixed_evidence_continues_extraction(self):
         result = validate_extraction({'warnings': [{
             'evidence': [
                 {'exact_text': 'Exact source excerpt.'},
-                {'exact_text': 'Nonverbatim excerpt.'},
+                {'exact_text': 'Another sentence.'},
             ],
         }, {
             'evidence': [{'exact_text': 'Another sentence.'}],
         }]}, self.section, self.metadata)
         evidence = result['warnings'][0]['evidence']
-        self.assertEqual([item['is_exact'] for item in evidence], [True, False])
-        self.assertIsNone(evidence[1]['span_start'])
-        self.assertIsNone(evidence[1]['span_end'])
+        self.assertEqual([item['exact_text'] for item in evidence],
+                         ['Exact source excerpt.', 'Another sentence.'])
         self.assertEqual(len(result['warnings']), 2)
 
     def test_malformed_evidence_is_still_rejected(self):
@@ -61,10 +55,14 @@ class EvidenceValidationTests(unittest.TestCase):
     def test_unexpected_evidence_fields_are_ignored(self):
         evidence = self.validate_evidence({
             'exact_text': 'Exact source excerpt.',
+            'span_start': 10,
+            'span_end': 30,
             'is_exact': False,
             'source_id': 'unexpected source',
         })
-        self.assertTrue(evidence.is_exact)
+        self.assertFalse(hasattr(evidence, 'is_exact'))
+        self.assertFalse(hasattr(evidence, 'span_start'))
+        self.assertFalse(hasattr(evidence, 'span_end'))
         self.assertEqual(evidence.source_id, 'source')
         with self.assertRaises(ValueError):
             self.validate_evidence({'unexpected': 'value'})
@@ -93,7 +91,8 @@ class EvidenceValidationTests(unittest.TestCase):
         }, self.section, self.metadata)
         product, _, _, _ = aggregate([{'information': info}], 'source')
         self.assertEqual(product['overdose'][0]['manifestations'], ['Nausea'])
-        self.assertTrue(product['overdose'][0]['evidence'][0]['is_exact'])
+        self.assertEqual(product['overdose'][0]['evidence'][0]['exact_text'],
+                         'Exact source excerpt.')
         self.assertEqual(product['pharmacodynamics'][0]['mechanism_of_action'], 'Source mechanism')
         self.assertEqual(product['pharmacokinetics'][0]['absorption'], 'Rapid')
         self.assertEqual(product['preclinical_safety'][0]['findings'], ['No findings'])
@@ -182,7 +181,8 @@ class EvidenceValidationTests(unittest.TestCase):
                 self.assertEqual(None if actual is None else
                                  [p['name'] for p in actual], expected)
                 if actual:
-                    self.assertTrue(actual[0]['evidence'][0]['is_exact'])
+                    self.assertEqual(actual[0]['evidence'][0]['exact_text'],
+                                     'Exact source excerpt.')
 
     def test_other_population_errors_are_still_rejected(self):
         valid = {'evidence': [{'exact_text': 'Exact source excerpt.'}]}
