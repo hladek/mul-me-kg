@@ -52,6 +52,21 @@ Advancing multilingual GraphRAG systems therefore requires new methods for multi
 * Parallel corpus of extracted text from English and Slovak EMA package inserts: https://huggingface.co/datasets/multilingual-medical-kg/pil-spc
 * Can be extended to include additional EMA languages.
 
+## Other datasets
+
+| Dataset | Language / size | Annotations | Fit for your project |
+|---|---|---|---|
+| **[DrugSemantics](https://data.mendeley.com/datasets/fwc7jrc5jr/1)** | Spanish; **5 SmPCs**, 2,241 entity annotations | Ten entity types: chemical composition, disease, drug, excipient, food, medicament, pharmaceutical form, route, therapeutic action, and measurement unit. GATE XML format; CC BY-NC 3.0. | The closest match to annotating entities directly in SmPCs. Primarily an **entity recognition** resource. ([Mendeley Data][1]) |
+| **[MANTRA GSC](https://pmc.ncbi.nlm.nih.gov/articles/PMC4986661/)** | English, German, French, Spanish, Dutch; includes **100 parallel EMA drug-label sentences per language** | Entity spans linked to biomedical concepts from a UMLS subset. Available in brat and XML formats. | Useful for multilingual entity linking. Contains EMA product-information excerpts; do not assume these are complete SmPCs. ([PMC][2]) |
+| **[TAC 2017 / SPL-ADR-200](https://bionlp.nlm.nih.gov/tac2017adversereactions/)** | English; **200 US drug labels** | Adverse reactions, severity, drug class, negation, animals, contextual factors, relations, and MedDRA mappings. | Useful for adverse-effect extraction and contextual relations. These are **US prescribing labels**, rather than European SmPCs. ([nature.com][3]) |
+
+[1]: https://data.mendeley.com/datasets/fwc7jrc5jr/1?utm_source=chatgpt.com "DrugSemantics Gold Standard"
+
+[2]: https://pmc.ncbi.nlm.nih.gov/articles/PMC4986661/?utm_source=chatgpt.com "A multilingual gold-standard corpus for biomedical concept recognition: the Mantra GSC"
+
+[3]: https://www.nature.com/articles/sdata20181?utm_source=chatgpt.com "A dataset of 200 structured product labels annotated for adverse drug reactions"
+
+
 ## Relevant Tools
 
 * https://github.com/pykeen/pykeen — Graph embeddings and datasets
@@ -249,30 +264,35 @@ information yields an empty result,
 and the source section remains in the output. Heading-only sections make no API
 call. Empty results do not establish that a clinical phenomenon is absent.
 
-## Manually annotate SmPCs
+## Create a Label Studio SmPC pilot
 
-Launch the local Streamlit interface from the repository root:
+Generate a Label Studio task bundle from the first 10 records of the training
+split, in both English and Slovak:
 
 ```bash
-.venv/bin/pip install -r requirements.txt
-.venv/bin/streamlit run annotate_smpc.py
+.venv/bin/python label_studio_smpc.py
 ```
 
-Choose a dataset split and language, then select a product record and one of its
-detected SmPC documents. Product names can repeat; the record index and document
-index distinguish those choices. The app shows each original numbered section
-and provides forms for the ontology fields associated with that section. Other
-sections can be marked reviewed without assigning them to an unrelated field.
+Choose a split, language, record limit, or output directory as needed:
 
-Enter evidence as an exact excerpt copied from the section. The app records the
-source ID, section metadata, language, and document-relative offsets when the
-excerpt is found; repeated matches can be selected by occurrence. An unmatched
-excerpt is retained with `is_exact` set to false and null offsets. Section
-progress is saved as a resumable draft under `output/manual-annotations/`.
-**Export Product JSON** writes a standalone `ontology.Product` JSON file in the
-same language/split directory. The interface does not call an LLM or other
-extraction API. The first dataset load may download the selected split into the
-Hugging Face cache.
+```bash
+.venv/bin/python label_studio_smpc.py \
+  --split validation \
+  --language sk \
+  --limit 10 \
+  --output-dir output/label-studio/smpc-pilot
+```
+
+The command writes `smpc-pilot.tasks.json` and `labeling-config.xml` into the
+output directory. Create a project in Label Studio, use the generated XML as
+the labeling interface, and import the task JSON. Each task contains one
+original SmPC section as its own text item, its source and offset metadata, and
+the attribute labels that apply to that section. Sections with no applicable
+attribute labels are omitted. Each task offers only dotted attribute labels
+for its section; top-level entity labels and `summary` labels are excluded.
+Mark exact evidence spans for the applicable attributes. Span offsets in Label
+Studio are relative to `section_text`; add `section_start` for offsets into the
+source document. Overlapping spans are allowed.
 
 After every section, the pipeline validates response types, checks each evidence
 excerpt against the exact section text, and assigns source IDs in Python.
