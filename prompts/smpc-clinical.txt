@@ -15,7 +15,7 @@ Extract the clinical information actually present in this section:
 - Undesirable effects/adverse reactions -> adverse_reactions. Extract individual
   events with stated frequencies and populations, preserving table associations.
   Do not confuse frequency with severity or clinical seriousness. Preserve
-  uncertain causal associations in the summary.
+  uncertain causal associations in the relevant attributes and evidence.
 - Overdose -> overdose. Preserve reported manifestations, management or
   treatment, and information about reported cases when stated.
 - Pharmacodynamic properties -> pharmacodynamics. Preserve the stated
@@ -26,7 +26,5 @@ Extract the clinical information actually present in this section:
 - Preclinical safety data -> preclinical_safety. Preserve findings and any
   stated safety pharmacology, toxicology, genotoxicity, carcinogenicity, or
   reproductive/developmental toxicity details.
-Nested Population and Indication instances also need a summary. Attach evidence
-when available; otherwise omit it or use null.
 Use null for absent optional attributes. Do not infer unstated associations.
 In veterinary texts, follow headings and preserve the stated target species.

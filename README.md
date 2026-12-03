@@ -69,6 +69,7 @@ Advancing multilingual GraphRAG systems therefore requires new methods for multi
 
 ## Relevant Tools
 
+* https://labelstud.io/templates/relation_extraction - Annotation of relations
 * https://github.com/pykeen/pykeen — Graph embeddings and datasets
 * https://github.com/hkuds/minirag — GraphRAG system
 * https://lightrag.github.io/ — GraphRAG system
@@ -254,8 +255,8 @@ select extraction guidance by meaning rather than human section numbering.
 Prompts live in `prompts/smpc-*.txt`; use `--prompt-dir` to choose another folder
 containing the same four filenames. Each section with body text gets a separate
 API request. The partial Product response schema is generated from `ontology.py`.
-The shared prompt requires source-language values and requests verbatim evidence
-when available; facts may be extracted without excerpts.
+The shared prompt requires source-language values and evidence excerpts for
+every clinical statement. Product identity evidence is retained when available.
 Additional prompts guide identity, clinical, and other sections. Clinical
 coverage includes overdose (4.9), pharmacodynamics (5.1), pharmacokinetics
 (5.2), and preclinical safety (5.3), alongside the clinical particulars
@@ -289,7 +290,7 @@ the labeling interface, and import the task JSON. Each task contains one
 original SmPC section as its own text item, its source and offset metadata, and
 the attribute labels that apply to that section. Sections with no applicable
 attribute labels are omitted. Each task offers only dotted attribute labels
-for its section; top-level entity labels and `summary` labels are excluded.
+for its section; top-level entity labels are excluded.
 Mark exact evidence spans for the applicable attributes. Span offsets in Label
 Studio are relative to `section_text`; add `section_start` for offsets into the
 source document. Overlapping spans are allowed.
@@ -298,9 +299,9 @@ After every section, the pipeline validates response types, checks each evidence
 excerpt against the exact section text, and assigns source IDs in Python.
 Matching excerpts have `is_exact=true` and document-relative character offsets.
 Supplied unmatched excerpts retain their text with `is_exact=false` and null
-offsets. Missing, null, or blank excerpts are discarded; evidence lists with no
-remaining excerpts become null. Facts and identity values without evidence are
-retained. Available evidence is preserved when duplicate facts are merged.
+offsets. A clinical statement with missing, null, or blank evidence is rejected;
+identity evidence remains optional. Evidence is preserved when duplicate facts
+are merged.
 An exact match verifies source location, not whether an excerpt semantically
 supports every extracted attribute. For repeated identical excerpts,
 offsets identify the first match within the section.
@@ -323,7 +324,8 @@ Each file contains:
 - `model`, `prompt_hashes`, and `run_fingerprint`: extraction configuration.
 - `template`, `parser_warnings`, and `normalization_warnings`: review context.
 - `sections`: original parser spans, status, selected guidance prompt, and
-  normalized `information` objects with nullable evidence and matching metadata.
+  normalized `information` objects with required clinical evidence and matching
+  metadata. Product identity evidence may be absent.
 - `product`: aggregated information matching the existing Product fields.
 - `identity_conflicts`: differing values for scalar identity fields. Conflicting
   optional fields are left null in the aggregate; all values and evidence remain

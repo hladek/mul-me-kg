@@ -2,7 +2,7 @@
 
 Process each Summary of Product Characteristics (SmPC) in its source language.
 Use the numbered sections identified by ``parse_package_inserts.py`` to populate
-the classes below, attaching source excerpts when available.
+the classes below. Every clinical statement requires supporting source excerpts.
 These classes cover selected product and clinical information, rather than every
 SmPC section, and do not themselves perform parsing or runtime validation.
 
@@ -54,19 +54,15 @@ class Evidence:
 class Statement:
     """Base for a clinical fact and the source excerpts supporting it."""
 
-    # Excerpts supporting the statement and its populated attributes, or None
-    # when no excerpt is available.
-    # Retain multiple excerpts when the fact spans source passages.
-    evidence: list[Evidence] | None = None
-    # Concise source-language description preserving the original
-    # meaning, including restrictions and conditional wording.
-    summary: str
+    # One or more source excerpts supporting the statement and its populated
+    # attributes. Every extracted statement must have evidence.
+    evidence: list[Evidence]
 
 @dataclass(kw_only=True)
 class Population(Statement):
     """A patient group explicitly described in the relevant clinical section.
 
-    Inherits evidence and summary from Statement. Populations may qualify
+    Inherits evidence from Statement. Populations may qualify
     indications (4.1), dosing (4.2), contraindications (4.3), warnings (4.4),
     reproductive considerations (4.6), or adverse reactions (4.8).
     """
@@ -79,7 +75,7 @@ class Population(Statement):
 class Indication(Statement):
     """A therapeutic indication from SmPC section 4.1.
 
-    Inherits evidence and summary from Statement. Keep distinct treatment
+    Inherits evidence from Statement. Keep distinct treatment
     settings or eligible groups separate when their applicability differs.
     """
 
@@ -96,7 +92,7 @@ class Indication(Statement):
 class Contraindication(Statement):
     """An explicit contraindication, primarily from SmPC section 4.3.
 
-    Inherits evidence and summary from Statement. Keep warnings, precautions,
+    Inherits evidence from Statement. Keep warnings, precautions,
     and monitoring requirements separate unless explicitly contraindicated.
     """
 
@@ -113,7 +109,7 @@ class Contraindication(Statement):
 class DoseRecommendation(Statement):
     """One regimen or administration instruction from SmPC section 4.2.
 
-    Inherits evidence and summary from Statement. Separate regimens that differ
+    Inherits evidence from Statement. Separate regimens that differ
     by indication, population, route, or treatment phase. Populate the dedicated
     fields only when the source explicitly associates them with this regimen.
     """
@@ -146,7 +142,7 @@ class DoseRecommendation(Statement):
 class AdverseReaction(Statement):
     """An undesirable effect from SmPC section 4.8.
 
-    Inherits evidence and summary from Statement. Preserve distinctions between
+    Inherits evidence from Statement. Preserve distinctions between
     observed reactions, reported events, and uncertain associations.
     """
 
@@ -165,7 +161,7 @@ class AdverseReaction(Statement):
 class Warning(Statement):
     """A warning or precaution, primarily from SmPC section 4.4.
 
-    Inherits evidence and summary from Statement. Explicit precautions from
+    Inherits evidence from Statement. Explicit precautions from
     sections 4.6 (fertility, pregnancy and lactation) and 4.7 (driving and machine
     use) can also be represented here, retaining their actual source section.
     """
@@ -189,9 +185,9 @@ class Warning(Statement):
 class Interaction(Statement):
     """An interaction from SmPC section 4.5.
 
-    Inherits evidence and summary from Statement. Use separate instances when
-    interacting substances, effects, or recommendations differ. The inherited
-    summary holds the interaction description used by the extraction prompt.
+    Inherits evidence from Statement. Use separate instances when interacting
+    substances, effects, or recommendations differ. Preserve the interaction
+    description in the populated attributes.
     """
     # Named medicines, classes, foods, or other substances;
     # preserve class wording and include examples only when stated.

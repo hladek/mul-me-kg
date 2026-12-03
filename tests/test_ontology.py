@@ -29,8 +29,9 @@ class OntologyTests(unittest.TestCase):
                         self.assertIsNone(attribute.default)
 
     def test_required_statement_and_identity_fields(self):
+        self.assertNotIn('summary', {attribute.name for attribute in fields(ontology.Statement)})
         for cls, names in (
-            (ontology.Statement, ('summary',)),
+            (ontology.Statement, ('evidence',)),
             (ontology.Evidence, ('source_id', 'exact_text')),
             (ontology.Product, ('id', 'name')),
         ):
@@ -41,13 +42,14 @@ class OntologyTests(unittest.TestCase):
                     self.assertIs(attributes[name].default_factory, MISSING)
 
     def test_renamed_fields_and_minimal_construction(self):
+        evidence = [ontology.Evidence(source_id='source', exact_text='Excerpt', is_exact=True)]
         for cls in (ontology.Indication, ontology.Contraindication):
-            statement = cls(evidence=[], summary='Source statement', conditions=['condition'])
+            statement = cls(evidence=evidence, conditions=['condition'])
             self.assertEqual(statement.conditions, ['condition'])
             self.assertIsNone(statement.populations)
             with self.assertRaises(TypeError):
-                cls(evidence=[], summary='Source statement', condition=['condition'])
-        self.assertIsNone(ontology.Warning(evidence=[], summary='Warning').conditions)
+                cls(evidence=evidence, condition=['condition'])
+        self.assertIsNone(ontology.Warning(evidence=evidence).conditions)
         self.assertFalse(hasattr(ontology, 'ContraIndication'))
 
     def test_product_collections_are_independent(self):
@@ -69,27 +71,27 @@ class OntologyTests(unittest.TestCase):
             source_id='source', exact_text=text, section_id='smpc:1:4.2@0',
             span_start=0, span_end=len(text), is_exact=True,
         )
-        population = ontology.Population(evidence=[evidence], summary=text, name='Source group')
+        population = ontology.Population(evidence=[evidence], name='Source group')
         dose = ontology.DoseRecommendation(
-            evidence=[evidence], summary=text, populations=[population],
+            evidence=[evidence], populations=[population],
             adjustment='Source adjustment', administration_instructions='Source instruction',
         )
         reaction = ontology.AdverseReaction(
-            evidence=[evidence], summary=text, event='Source event', frequency='not known',
+            evidence=[evidence], event='Source event', frequency='not known',
             populations=[population],
         )
         product = ontology.Product(
             id='product', name='Source product', pharmaceutical_form='Source form',
             manufacturer='Manufacturer', marketing_authorisation_holder='Holder',
             identity_evidence={'name': [evidence]}, dosage=[dose], adverse_reactions=[reaction],
-            overdose=[ontology.Overdose(evidence=[evidence], summary=text,
+            overdose=[ontology.Overdose(evidence=[evidence],
                                         management='Supportive care')],
             pharmacodynamics=[ontology.Pharmacodynamics(
-                evidence=[evidence], summary=text, mechanism_of_action='Source mechanism')],
+                evidence=[evidence], mechanism_of_action='Source mechanism')],
             pharmacokinetics=[ontology.Pharmacokinetics(
-                evidence=[evidence], summary=text, absorption='Source absorption')],
+                evidence=[evidence], absorption='Source absorption')],
             preclinical_safety=[ontology.PreclinicalSafety(
-                evidence=[evidence], summary=text, findings=['Source finding'])],
+                evidence=[evidence], findings=['Source finding'])],
         )
         data = json.loads(json.dumps(asdict(product)))
         self.assertEqual(data['dosage'][0]['populations'][0]['name'], 'Source group')

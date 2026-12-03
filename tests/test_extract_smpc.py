@@ -40,13 +40,11 @@ class EvidenceValidationTests(unittest.TestCase):
 
     def test_mixed_evidence_continues_extraction(self):
         result = validate_extraction({'warnings': [{
-            'summary': 'Warning',
             'evidence': [
                 {'exact_text': 'Exact source excerpt.'},
                 {'exact_text': 'Nonverbatim excerpt.'},
             ],
         }, {
-            'summary': 'Another warning',
             'evidence': [{'exact_text': 'Another sentence.'}],
         }]}, self.section, self.metadata)
         evidence = result['warnings'][0]['evidence']
@@ -68,27 +66,30 @@ class EvidenceValidationTests(unittest.TestCase):
         })
         self.assertTrue(evidence.is_exact)
         self.assertEqual(evidence.source_id, 'source')
-        self.assertIsNone(self.validate_evidence({'unexpected': 'value'}))
+        with self.assertRaises(ValueError):
+            self.validate_evidence({'unexpected': 'value'})
 
     def test_response_schema_only_requests_exact_text(self):
         schema = response_schema(ontology.Evidence)
-        self.assertEqual(schema['anyOf'][0], {'type': 'null'})
-        excerpt = schema['anyOf'][1]
-        self.assertEqual(set(excerpt['properties']), {'exact_text'})
-        self.assertEqual(excerpt['required'], [])
+        self.assertEqual(schema['type'], 'object')
+        self.assertEqual(set(schema['properties']), {'exact_text'})
+        self.assertEqual(schema['required'], ['exact_text'])
         statement = response_schema(ontology.Warning)
-        self.assertNotIn('evidence', statement['required'])
-        self.assertIn({'type': 'null'}, statement['properties']['evidence']['anyOf'])
+        self.assertIn('evidence', statement['required'])
+        self.assertEqual(statement['properties']['evidence']['minItems'], 1)
 
     def test_new_clinical_records_validate_and_aggregate(self):
         info = validate_extraction({
             'name': 'Product',
-            'overdose': [{'summary': 'Reported effects', 'manifestations': ['Nausea'],
+            'overdose': [{'manifestations': ['Nausea'],
                           'evidence': [{'exact_text': 'Exact source excerpt.'}]}],
-            'pharmacodynamics': [{'summary': 'Mechanism',
-                                  'mechanism_of_action': 'Source mechanism'}],
-            'pharmacokinetics': [{'summary': 'Absorption', 'absorption': 'Rapid'}],
-            'preclinical_safety': [{'summary': 'Findings', 'findings': ['No findings']}],
+            'pharmacodynamics': [{
+                                  'mechanism_of_action': 'Source mechanism',
+                                  'evidence': [{'exact_text': 'Exact source excerpt.'}]}],
+            'pharmacokinetics': [{'absorption': 'Rapid',
+                                  'evidence': [{'exact_text': 'Exact source excerpt.'}]}],
+            'preclinical_safety': [{'findings': ['No findings'],
+                                    'evidence': [{'exact_text': 'Exact source excerpt.'}]}],
         }, self.section, self.metadata)
         product, _, _, _ = aggregate([{'information': info}], 'source')
         self.assertEqual(product['overdose'][0]['manifestations'], ['Nausea'])
@@ -110,91 +111,73 @@ class EvidenceValidationTests(unittest.TestCase):
                 self.assertEqual(section_guidance({'number': section, 'title': title}, template),
                                  'smpc-clinical.txt')
 
-    def test_unavailable_excerpts_become_none(self):
+    def test_unavailable_excerpts_are_rejected(self):
         for value in (None, {}, {'exact_text': None}, {'exact_text': ''},
                       {'exact_text': '  \n '}):
-            with self.subTest(value=value):
-                self.assertIsNone(self.validate_evidence(value))
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self.validate_evidence(value)
 
-    def test_knowledge_without_evidence_is_retained(self):
-        for fields in ({}, {'evidence': None}, {'evidence': []},
-                       {'evidence': [None, {}, {'exact_text': None},
-                                     {'exact_text': '  '}]}):
-            with self.subTest(fields=fields):
-                result = validate_extraction({
-                    'name': 'Product', 'identity_evidence': {'name': None},
-                    'warnings': [dict(summary='Warning', populations=[
-                        dict(name='Adults', summary='Group', **fields),
-                        dict(summary='Unnamed group', **fields),
-                    ], **fields)],
-                }, self.section, self.metadata)
-                warning = result['warnings'][0]
-                self.assertIsNone(warning['evidence'])
-                self.assertEqual(warning['populations'][0]['name'], 'Adults')
-                self.assertIsNone(warning['populations'][0]['evidence'])
-                self.assertEqual(len(warning['populations']), 1)
-                self.assertIsNone(result['identity_evidence']['name'])
+    def test_statements_without_usable_evidence_are_rejected(self):
+        for evidence in (None, [], [None], [{}], [{'exact_text': None}],
+                         [{'exact_text': '  '}]):
+            with self.subTest(evidence=evidence), self.assertRaises(ValueError):
+                validate_extraction({'warnings': [{'evidence': evidence}]},
+                                    self.section, self.metadata)
+        with self.assertRaises(ValueError):
+            validate_extraction({'warnings': [{}]}, self.section, self.metadata)
         result = validate_extraction({'name': 'Product'}, self.section, self.metadata)
         self.assertEqual(result['name'], 'Product')
 
-    def test_mixed_lists_discard_only_unavailable_excerpts(self):
+    def test_evidence_lists_reject_unavailable_items(self):
+        with self.assertRaises(ValueError):
+            validate_extraction({'warnings': [{'evidence': [
+                None, {'exact_text': 'Exact source excerpt.'}]}]},
+                self.section, self.metadata)
+
+    def test_identity_evidence_remains_optional(self):
         result = validate_extraction({'name': 'Product',
-            'identity_evidence': {'name': [None, {}, {'exact_text': ''},
-                                         {'exact_text': 'Nonverbatim'}]},
-            'warnings': [{'summary': 'Warning', 'evidence': [
-                None, {}, {'exact_text': None}, {'exact_text': '  '},
-                {'exact_text': 'Exact source excerpt.'},
-                {'exact_text': 'Nonverbatim'},
-            ]}]}, self.section, self.metadata)
-        self.assertEqual([v['is_exact'] for v in result['warnings'][0]['evidence']],
-                         [True, False])
-        self.assertEqual(len(result['identity_evidence']['name']), 1)
+            'identity_evidence': {'name': None}}, self.section, self.metadata)
+        self.assertIsNone(result['identity_evidence']['name'])
 
     def test_aggregation_preserves_evidence_in_both_merge_orders(self):
         for reverse in (False, True):
-            for have_excerpt in (False, True):
-                with self.subTest(reverse=reverse, have_excerpt=have_excerpt):
-                    quote = [{'exact_text': 'Exact source excerpt.'}]
-                    infos = [validate_extraction({
-                        'name': 'Product', 'identity_evidence': {'name': evidence},
-                        'warnings': [{'summary': 'Warning', 'evidence': evidence,
-                                      'populations': [{'name': 'Adults',
-                                                       'summary': 'Group',
-                                                       'evidence': evidence}]}],
-                    }, self.section, self.metadata)
-                        for evidence in (None, quote if have_excerpt else None)]
-                    if reverse:
-                        infos.reverse()
-                    product, partial, conflicts, warnings = aggregate(
-                        [{'information': info} for info in infos], 'source')
-                    self.assertEqual(len(product['warnings']), 1)
-                    evidence = product['warnings'][0]['evidence']
-                    nested = product['warnings'][0]['populations'][0]['evidence']
-                    self.assertEqual(evidence, nested)
-                    self.assertEqual(evidence, product['identity_evidence']['name'])
-                    self.assertEqual(evidence is not None, have_excerpt)
+            with self.subTest(reverse=reverse):
+                quote = [{'exact_text': 'Exact source excerpt.'}]
+                infos = [validate_extraction({
+                    'name': 'Product', 'identity_evidence': {'name': quote},
+                    'warnings': [{'evidence': quote,
+                                  'populations': [{'name': 'Adults',
+                                                   'evidence': quote}]}],
+                }, self.section, self.metadata) for _ in range(2)]
+                if reverse:
+                    infos.reverse()
+                product, partial, conflicts, warnings = aggregate(
+                    [{'information': info} for info in infos], 'source')
+                self.assertEqual(len(product['warnings']), 1)
+                evidence = product['warnings'][0]['evidence']
+                nested = product['warnings'][0]['populations'][0]['evidence']
+                self.assertEqual(evidence, nested)
+                self.assertEqual(evidence, product['identity_evidence']['name'])
+                self.assertEqual(len(evidence), 1)
 
     def test_population_without_name_becomes_none(self):
-        population = {'summary': 'Patient group',
-                      'evidence': [{'exact_text': 'Exact source excerpt.'}]}
+        population = {'evidence': [{'exact_text': 'Exact source excerpt.'}]}
         self.assertIsNone(validate_value(population, ontology.Population,
                                         section=self.section, metadata=self.metadata))
 
     def test_unnamed_populations_do_not_fail_extraction(self):
-        unnamed = {'summary': 'Patient group',
-                   'evidence': [{'exact_text': 'Exact source excerpt.'}]}
+        unnamed = {'evidence': [{'exact_text': 'Exact source excerpt.'}]}
         named = dict(unnamed, name='Adults')
         for populations, expected in (([unnamed], None),
                                       ([unnamed, named], ['Adults']),
                                       ([], [])):
             with self.subTest(populations=populations):
                 result = validate_extraction({'warnings': [{
-                    'summary': 'Warning',
                     'evidence': [{'exact_text': 'Another sentence.'}],
                     'populations': populations,
                 }]}, self.section, self.metadata)
                 warning = result['warnings'][0]
-                self.assertEqual(warning['summary'], 'Warning')
+                self.assertNotIn('summary', warning)
                 actual = warning['populations']
                 self.assertEqual(None if actual is None else
                                  [p['name'] for p in actual], expected)
@@ -202,11 +185,10 @@ class EvidenceValidationTests(unittest.TestCase):
                     self.assertTrue(actual[0]['evidence'][0]['is_exact'])
 
     def test_other_population_errors_are_still_rejected(self):
-        valid = {'summary': 'Patient group',
-                 'evidence': [{'exact_text': 'Exact source excerpt.'}]}
+        valid = {'evidence': [{'exact_text': 'Exact source excerpt.'}]}
         for population in (dict(valid, name=''), dict(valid, name='  '),
                            dict(valid, name=None),
-                           {'evidence': valid['evidence']},
+                           {'name': 'Adults'},
                            dict(valid, unexpected=True)):
             with self.subTest(population=population), self.assertRaises(ValueError):
                 validate_value(population, ontology.Population,

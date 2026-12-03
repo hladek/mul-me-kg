@@ -54,18 +54,19 @@ def response_schema(tp: Any) -> dict:
     if tp is int:
         return {'type': 'integer'}
     if origin is list:
-        return {'type': 'array', 'items': response_schema(args[0])}
+        schema = {'type': 'array', 'items': response_schema(args[0])}
+        if args[0] is ontology.Evidence:
+            schema['minItems'] = 1
+        return schema
     if origin is dict:
         # Product.identity_evidence is the ontology's only dictionary field.
         return {'type': 'object', 'properties': {
             key: response_schema(args[1]) for key in IDENTITY},
             'additionalProperties': False}
     if tp is ontology.Evidence:
-        return {'anyOf': [
-            {'type': 'null'},
-            {'type': 'object', 'properties': {
-                'exact_text': {'anyOf': [{'type': 'string'}, {'type': 'null'}]}},
-             'required': [], 'additionalProperties': False}]}
+        return {'type': 'object', 'properties': {
+            'exact_text': {'type': 'string', 'minLength': 1}},
+            'required': ['exact_text'], 'additionalProperties': False}
     if is_dataclass(tp):
         attributes = [f for f in fields(tp) if not (tp is ontology.Product and f.name == 'id')]
         return {'type': 'object', 'properties': {
@@ -143,7 +144,9 @@ def validate_value(value: Any, tp: Any, *, section: dict, metadata: dict,
         converted = [validate_value(v, args[0], section=section, metadata=metadata,
                                     path=f'{path}[{i}]') for i, v in enumerate(value)]
         if args[0] is ontology.Evidence:
-            return [v for v in converted if v is not None] or None
+            if not converted:
+                raise ValueError(f'{path}: at least one evidence excerpt is required')
+            return converted
         if args[0] is ontology.Population and any(v is None for v in converted):
             return [v for v in converted if v is not None] or None
         return converted
@@ -154,16 +157,16 @@ def validate_value(value: Any, tp: Any, *, section: dict, metadata: dict,
                                    path=f'{path}.{k}') for k, v in value.items()}
     if tp is ontology.Evidence:
         if value is None:
-            return None
+            raise ValueError(f'{path}: evidence is required')
         if not isinstance(value, dict):
             raise ValueError(f'{path}: evidence must be an object')
         quote = value.get('exact_text')
         if quote is None:
-            return None
+            raise ValueError(f'{path}: evidence excerpt is required')
         if not isinstance(quote, str):
             raise ValueError(f'{path}: evidence excerpt must be a string')
         if not quote.strip():
-            return None
+            raise ValueError(f'{path}: evidence excerpt must not be blank')
         position = section['text'].find(quote)
         is_exact = position >= 0
         start = section['start'] + position if is_exact else None
@@ -193,6 +196,8 @@ def validate_value(value: Any, tp: Any, *, section: dict, metadata: dict,
             raise ValueError(f'{path}: {exc}') from exc
         if isinstance(instance, (ontology.Indication, ontology.Contraindication)) and not instance.conditions:
             raise ValueError(f'{path}: conditions must not be empty')
+        if isinstance(instance, ontology.Statement) and not instance.evidence:
+            raise ValueError(f'{path}.evidence: at least one evidence excerpt is required')
         return instance
     raise TypeError(f'Unsupported ontology type at {path}: {tp}')
 

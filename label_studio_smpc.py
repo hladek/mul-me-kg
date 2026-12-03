@@ -67,7 +67,7 @@ def span_labels(entity_type: type, prefix: str | None = None,
     seen = seen | {entity_type}
     result: list[str] = []
     for field in fields(entity_type):
-        if field.name in {"evidence", "id", "summary"}:
+        if field.name in {"evidence", "id"}:
             continue
         field_type = unwrap_type(get_type_hints(entity_type)[field.name])
         origin = get_origin(field_type)
@@ -88,7 +88,6 @@ def section_span_labels(section: dict[str, Any]) -> list[str]:
     labels.extend(
         f"Product.{field_name}"
         for field_name in IDENTITY_FIELDS.get(number, ())
-        if field_name != "summary"
     )
     statement_type = SECTION_TYPES.get(number)
     if statement_type:
