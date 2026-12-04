@@ -51,24 +51,23 @@ def response_schema(tp: Any) -> dict:
         return {'type': 'null'}
     if tp is str:
         return {'type': 'string', 'minLength': 1}
+    if tp is ontology.Statement:
+        return {'type': 'string', 'minLength': 1}
     if tp is int:
         return {'type': 'integer'}
     if origin is list:
         schema = {'type': 'array', 'items': response_schema(args[0])}
-        if args[0] is ontology.Evidence:
-            schema['minItems'] = 1
         return schema
     if origin is dict:
         # Product.identity_evidence is the ontology's only dictionary field.
         return {'type': 'object', 'properties': {
             key: response_schema(args[1]) for key in IDENTITY},
             'additionalProperties': False}
-    if tp is ontology.Evidence:
-        return {'type': 'object', 'properties': {
-            'exact_text': {'type': 'string', 'minLength': 1}},
-            'required': ['exact_text'], 'additionalProperties': False}
+    if tp is ontology.Paragraph:
+        return {'type': 'object'}
     if is_dataclass(tp):
-        attributes = [f for f in fields(tp) if not (tp is ontology.Product and f.name == 'id')]
+        attributes = [f for f in fields(tp) if f.name not in {'paragraph', 'text', 'span_start', 'span_end'}
+                      and not (tp is ontology.Product and f.name in {'id', 'identity_evidence'})]
         return {'type': 'object', 'properties': {
             f.name: response_schema(hints(tp)[f.name]) for f in attributes},
             'required': [] if tp is ontology.Product else [
@@ -76,6 +75,23 @@ def response_schema(tp: Any) -> dict:
                 if f.default is MISSING and f.default_factory is MISSING],
             'additionalProperties': False}
     raise TypeError(f'Unsupported ontology type: {tp}')
+
+
+def source_paragraphs(section: dict, metadata: dict) -> list[ontology.Paragraph]:
+    body = section['text'][section['heading_end'] - section['start']:]
+    pieces = re.split(r'(?i)</p\s*>|<p\b[^>]*>|\n\s*\n', body)
+    return [ontology.Paragraph(source_id=metadata['source_id'],
+        document_title=metadata['record_name'], section_title=section['title'],
+        section_id=section['section_id'], exact_text=piece,
+        language=metadata['language']) for piece in pieces if piece.strip()]
+
+
+def locate(value: str, paragraphs: list[ontology.Paragraph], path: str):
+    for paragraph in paragraphs:
+        start = paragraph.exact_text.find(value)
+        if start >= 0:
+            return paragraph, start, start + len(value)
+    raise ValueError(f'{path}: value does not occur in any source paragraph')
 
 
 def clean_string(value: str) -> str:
@@ -119,7 +135,8 @@ def combine(left: Any, right: Any) -> Any:
 
 def normalize(value: Any) -> Any:
     if isinstance(value, dict):
-        return {k: v if k == 'exact_text' else normalize(v) for k, v in value.items()}
+        return {k: v if k in {'exact_text', 'text', 'span_start', 'span_end'} else normalize(v)
+                for k, v in value.items()}
     if isinstance(value, list):
         return merge_duplicates([normalize(item) for item in value])
     return clean_string(value) if isinstance(value, str) else value
@@ -138,15 +155,17 @@ def validate_value(value: Any, tp: Any, *, section: dict, metadata: dict,
         if not isinstance(value, str) or not clean_string(value):
             raise ValueError(f'{path}: expected a nonempty string')
         return value
+    if tp is ontology.Statement:
+        if not isinstance(value, str) or not clean_string(value):
+            raise ValueError(f'{path}: expected a nonempty string')
+        paragraph, start, end = locate(value, source_paragraphs(section, metadata), path)
+        return ontology.Statement(paragraph=paragraph, text=value, span_start=start, span_end=end)
     if origin is list:
         if not isinstance(value, list):
             raise ValueError(f'{path}: expected an array')
         converted = [validate_value(v, args[0], section=section, metadata=metadata,
                                     path=f'{path}[{i}]') for i, v in enumerate(value)]
-        if args[0] is ontology.Evidence:
-            if not converted:
-                raise ValueError(f'{path}: at least one evidence excerpt is required')
-            return converted
+        converted = [v for v in converted if v is not None]
         if args[0] is ontology.Population and any(v is None for v in converted):
             return [v for v in converted if v is not None] or None
         return converted
@@ -155,33 +174,32 @@ def validate_value(value: Any, tp: Any, *, section: dict, metadata: dict,
             raise ValueError(f'{path}: expected identity field evidence')
         return {k: validate_value(v, args[1], section=section, metadata=metadata,
                                    path=f'{path}.{k}') for k, v in value.items()}
-    if tp is ontology.Evidence:
-        if value is None:
-            raise ValueError(f'{path}: evidence is required')
-        if not isinstance(value, dict):
-            raise ValueError(f'{path}: evidence must be an object')
-        quote = value.get('exact_text')
-        if quote is None:
-            raise ValueError(f'{path}: evidence excerpt is required')
-        if not isinstance(quote, str):
-            raise ValueError(f'{path}: evidence excerpt must be a string')
-        if not quote.strip():
-            raise ValueError(f'{path}: evidence excerpt must not be blank')
-        if quote not in section['text']:
-            raise ValueError(f'{path}: evidence excerpt does not occur in the source section')
-        return ontology.Evidence(
-            source_id=metadata['source_id'], document_title=metadata['record_name'],
-            section_title=section['title'], section_id=section['section_id'],
-            exact_text=quote, language=metadata['language'])
     if is_dataclass(tp):
         if not isinstance(value, dict):
             raise ValueError(f'{path}: expected an object')
-        allowed = {f.name for f in fields(tp)}
+        allowed = {f.name for f in fields(tp)} - {'paragraph', 'text', 'span_start', 'span_end'}
         if set(value) - allowed:
             raise ValueError(f'{path}: unexpected fields {sorted(set(value) - allowed)}')
         converted = {k: validate_value(v, hints(tp)[k], section=section,
                                        metadata=metadata, path=f'{path}.{k}')
                      for k, v in value.items()}
+        if issubclass(tp, ontology.Statement):
+            populated = next((converted[f.name] for f in fields(tp)
+                              if f.name in converted and converted[f.name] is not None
+                              and converted[f.name] != []), None)
+            if populated is None:
+                return None
+            sample = populated
+            while isinstance(sample, list) and sample:
+                sample = sample[0]
+            if isinstance(sample, ontology.Statement):
+                para = sample.paragraph
+            elif isinstance(sample, str):
+                para, _, _ = locate(sample, source_paragraphs(section, metadata), path)
+            else:
+                para = source_paragraphs(section, metadata)[0]
+            converted.update(paragraph=para, text=para.exact_text,
+                             span_start=0, span_end=len(para.exact_text))
         try:
             instance = tp(**converted)
         except TypeError as exc:
@@ -193,8 +211,6 @@ def validate_value(value: Any, tp: Any, *, section: dict, metadata: dict,
             raise ValueError(f'{path}: {exc}') from exc
         if isinstance(instance, (ontology.Indication, ontology.Contraindication)) and not instance.conditions:
             raise ValueError(f'{path}: conditions must not be empty')
-        if isinstance(instance, ontology.Statement) and not instance.evidence:
-            raise ValueError(f'{path}.evidence: at least one evidence excerpt is required')
         return instance
     raise TypeError(f'Unsupported ontology type at {path}: {tp}')
 
@@ -202,7 +218,7 @@ def validate_value(value: Any, tp: Any, *, section: dict, metadata: dict,
 def validate_extraction(value: Any, section: dict, metadata: dict) -> dict:
     if not isinstance(value, dict):
         raise ValueError('Expected a partial Product JSON object')
-    allowed = set(hints(ontology.Product)) - {'id'}
+    allowed = set(hints(ontology.Product)) - {'id', 'identity_evidence'}
     if set(value) - allowed:
         raise ValueError(f'Unexpected Product fields: {sorted(set(value) - allowed)}')
     result = {}
@@ -211,10 +227,25 @@ def validate_extraction(value: Any, section: dict, metadata: dict) -> dict:
         converted = validate_value(item, hints(ontology.Product)[key], section=section,
                                    metadata=metadata, path=key)
         result[key] = converted
-    evidence = result.get('identity_evidence', {})
-    for key, excerpts in evidence.items():
-        if excerpts and not result.get(key):
-            raise ValueError(f'{key}: identity evidence has no corresponding value')
+    # Identity stays string-valued, with optional paragraph provenance located
+    # locally in the same source section.
+    identity_paragraphs = source_paragraphs(section, metadata)
+    identity_evidence = {}
+    for key in IDENTITY:
+        value_for_key = result.get(key)
+        values = value_for_key if isinstance(value_for_key, list) else [value_for_key]
+        matched = []
+        for value_item in values:
+            if isinstance(value_item, str):
+                try:
+                    paragraph, _, _ = locate(value_item, identity_paragraphs, key)
+                    if paragraph not in matched:
+                        matched.append(paragraph)
+                except ValueError:
+                    continue
+        if matched:
+            identity_evidence[key] = matched
+    result['identity_evidence'] = identity_evidence
 
     def serialize(item):
         if is_dataclass(item):

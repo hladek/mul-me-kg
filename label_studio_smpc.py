@@ -67,14 +67,14 @@ def span_labels(entity_type: type, prefix: str | None = None,
     seen = seen | {entity_type}
     result: list[str] = []
     for field in fields(entity_type):
-        if field.name in {"evidence", "id"}:
+        if field.name in {"paragraph", "text", "span_start", "span_end", "identity_evidence", "id"}:
             continue
         field_type = unwrap_type(get_type_hints(entity_type)[field.name])
         origin = get_origin(field_type)
         args = get_args(field_type)
         item_type = args[0] if origin is list and args else field_type
         path = f"{prefix}.{field.name}" if prefix else f"{entity_type.__name__}.{field.name}"
-        if item_type is str:
+        if item_type in (str, ontology.Statement):
             result.append(path)
         elif isinstance(item_type, type) and is_dataclass(item_type):
             result.extend(span_labels(item_type, path, seen))

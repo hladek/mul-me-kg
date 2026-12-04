@@ -4,6 +4,5 @@ Active substances normally appear in section 2; do not include excipients.
 Description, appearance, and pharmaceutical_form normally appear in section 3.
 The marketing_authorisation_holder normally appears in section 7. It is not
 the manufacturer unless the text explicitly identifies it as such. Extract a
-manufacturer only if explicitly identified. Attach identity_evidence to each
-populated field when excerpts are available; otherwise omit it or use null.
+manufacturer only if explicitly identified. Return identity values only; the pipeline attaches matching source paragraphs when available.
 For veterinary SmPCs, follow the heading, not these numbers.

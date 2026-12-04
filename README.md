@@ -255,8 +255,9 @@ select extraction guidance by meaning rather than human section numbering.
 Prompts live in `prompts/smpc-*.txt`; use `--prompt-dir` to choose another folder
 containing the same four filenames. Each section with body text gets a separate
 API request. The partial Product response schema is generated from `ontology.py`.
-The shared prompt requires source-language values and evidence excerpts for
-every clinical statement. Product identity evidence is retained when available.
+The shared prompt requests source-language clinical values as strings and lists
+of strings. Python locates each value in the source paragraphs and records
+paragraph-relative spans. Product identity fields remain strings.
 Additional prompts guide identity, clinical, and other sections. Clinical
 coverage includes overdose (4.9), pharmacodynamics (5.1), pharmacokinetics
 (5.2), and preclinical safety (5.3), alongside the clinical particulars
@@ -295,18 +296,17 @@ Mark exact evidence spans for the applicable attributes. Span offsets in Label
 Studio are relative to `section_text`; add `section_start` for offsets into the
 source document. Overlapping spans are allowed.
 
-After every section, the pipeline validates response types, checks that each
-evidence excerpt occurs in the exact section text, and assigns source IDs in
-Python. Missing, null, blank, or unmatched evidence is rejected for clinical
-statements; identity evidence remains optional. Evidence stores the excerpt
-and source metadata without character offsets. Evidence is preserved when
-duplicate facts are merged. A matching excerpt verifies source location, not
-whether it semantically supports every extracted attribute.
+After every section, the pipeline validates response types and locates each
+clinical value at its first exact occurrence in a source paragraph. Unmatched
+values are rejected. Paragraphs split at blank lines or explicit HTML paragraph
+tags; ordinary line wraps remain within one paragraph. Statement spans are
+zero-based and end-exclusive relative to the paragraph. Source section metadata
+is retained on each Paragraph. Identity values remain strings; matching source
+paragraphs are attached as optional identity provenance when available.
 
 Local normalization applies Unicode NFC and whitespace cleanup to extracted
-values while preserving exact evidence text. It removes identical entries and
-combines evidence for otherwise identical statements, including nested
-populations. After each document, it repeats normalization across sections.
+clinical values while preserving exact paragraph text. It removes identical entries and
+merges otherwise identical statements, including nested populations. After each document, it repeats normalization across sections.
 It preserves case, synonyms, languages, doses, units, conditions, and differing
 clinical statements; it performs no translation, synonym linking, or external
 terminology lookup. Each section's normalized information is printed to stdout.
@@ -321,8 +321,8 @@ Each file contains:
 - `model`, `prompt_hashes`, and `run_fingerprint`: extraction configuration.
 - `template`, `parser_warnings`, and `normalization_warnings`: review context.
 - `sections`: original parser spans, status, selected guidance prompt, and
-  normalized `information` objects with required clinical evidence and matching
-  metadata. Product identity evidence may be absent.
+  normalized `information` objects with Paragraph-backed Statement values and
+  source metadata. Product identity values remain strings.
 - `product`: aggregated information matching the existing Product fields.
 - `identity_conflicts`: differing values for scalar identity fields. Conflicting
   optional fields are left null in the aggregate; all values and evidence remain

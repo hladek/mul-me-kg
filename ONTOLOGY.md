@@ -7,8 +7,8 @@ it does not model every fact in an SmPC. Source text remains available for
 sections and facts outside this coverage.
 
 Extraction uses the source language and requires explicit source support.
-Every clinical statement requires one or more evidence excerpts that support
-its populated attributes. Preserve source wording, qualifiers, units, and
+Every clinical value is a `Statement` linked to a source `Paragraph`, with
+text and a zero-based, end-exclusive span relative to that paragraph. Preserve source wording, qualifiers, units, and
 uncertainty. Do not infer a fact from medical
 background knowledge or move it into a field merely because no better field
 exists. Empty collections mean that no items were extracted, not that none
@@ -50,19 +50,12 @@ exist in the source.
 - **PreclinicalSafety** records preclinical findings, including safety
   pharmacology, toxicology, genotoxicity, carcinogenicity, and reproductive or
   developmental toxicity.
-- **Evidence** is provenance attached to a clinical statement or, when
-  available, a product identity field. Each clinical statement requires one or
-  more Evidence records. An Evidence record stores a verbatim excerpt and
-  source, section, and language metadata assigned by the ingestion pipeline.
-  It is not a clinical entity.
+- **Paragraph** stores an exact paragraph and source section metadata.
+  Paragraphs are split at blank lines or explicit HTML paragraph tags; ordinary
+  line wrapping does not create a boundary.
 
-Clinical entities inherit required evidence from `Statement`. Product identity
-evidence remains optional because identity values may be observed without a
-usable excerpt. `Population`
-names the patient group, such as an age group or people with organ impairment;
-the relevant statement holds the condition or treatment detail. The ontology
-has no general-purpose summary field: capture facts in their specific
-attributes and retain their source evidence.
+Clinical entities inherit `Statement`. `Population` is a Statement subclass
+whose `name` is itself a Statement describing the patient group, such as an age group or people with organ impairment. The ontology has no general-purpose summary field: capture facts in their specific attributes and retain their source paragraph.
 
 ## SmPC sections and entities
 
@@ -114,7 +107,7 @@ Section numbers above describe the standard human-medicine structure. Veterinary
 documents and source files may use different numbers or headings. For those
 documents, extraction selects guidance by heading meaning and should map a fact
 to the same entity only when its meaning matches. Retain the source's actual
-section title and identifier in `Evidence`; do not rewrite source numbering.
+section title and identifier in `Paragraph`; do not rewrite source numbering.
 
 Sections 4.6 and 4.7 are represented as `Warning` when they state a precaution,
 risk, or effect. A fact can be extracted from another section only when it

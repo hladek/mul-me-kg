@@ -2,7 +2,7 @@
 
 Process each Summary of Product Characteristics (SmPC) in its source language.
 Use the numbered sections identified by ``parse_package_inserts.py`` to populate
-the classes below. Every clinical statement requires supporting source excerpts.
+the classes below. Every clinical value is a source-linked Statement within an exact Paragraph.
 These classes cover selected product and clinical information, rather than every
 SmPC section, and do not themselves perform parsing or runtime validation.
 
@@ -16,8 +16,7 @@ All constructors accept keyword arguments only. Nullable fields default to None.
 For collection fields, an empty list means no items were extracted; it does not
 establish that no such facts exist, especially when only part of an SmPC was
 processed. Required text fields must be supported by the source, not filled with
-invented placeholders. Evidence metadata and Product.id may be supplied by the
-ingestion pipeline.
+invented placeholders. Paragraph metadata and Product.id may be supplied by the ingestion pipeline.
 """
 
 from dataclasses import dataclass, field
@@ -46,29 +45,32 @@ class Paragraph:
 class Statement:
     """Base for a clinical fact and the source excerpts supporting it."""
 
-    # One or more source excerpts supporting the statement and its populated
-    # attributes. Every extracted statement must have evidence.
+    # Exact paragraph containing this value.
     paragraph: Paragraph
     text: str
-    #  start of text span in paragraph
+    # Zero-based, end-exclusive offsets relative to paragraph.exact_text.
     span_start: int
-    # end of text span inparagraph
     span_end: int
+
+@dataclass(kw_only=True)
+class Population(Statement):
+    """A patient group mentioned in a clinical statement."""
+    name: Statement
 
 @dataclass(kw_only=True)
 class Indication(Statement):
     """A therapeutic indication from SmPC section 4.1.
 
-    Inherits evidence from Statement. Keep distinct treatment
+    Inherits source paragraph and span from Statement. Keep distinct treatment
     settings or eligible groups separate when their applicability differs.
     """
 
     # Diseases or conditions explicitly indicated for treatment or
     # prevention, retaining subtype and stage where stated.
-    conditions: list[str]
+    conditions: list[Statement]
     # Qualifiers such as treatment line, combination therapy,
     # diagnostic criteria, or other restrictions on the indication.
-    applicability: list[str] | None = None
+    applicability: list[Statement] | None = None
     # Patient groups eligible for this indication, when stated.
     populations: list[Population] | None = None
 
@@ -76,16 +78,16 @@ class Indication(Statement):
 class Contraindication(Statement):
     """An explicit contraindication, primarily from SmPC section 4.3.
 
-    Inherits evidence from Statement. Keep warnings, precautions,
+    Inherits source paragraph and span from Statement. Keep warnings, precautions,
     and monitoring requirements separate unless explicitly contraindicated.
     """
 
     # Conditions or circumstances prohibiting use, such as a
     # specified hypersensitivity, disease, or concomitant treatment.
-    conditions: list[str]
+    conditions: list[Statement]
     # Stated qualifiers limiting when the contraindication
     # applies, including thresholds, routes, or treatment combinations.
-    applicability: list[str] | None = None
+    applicability: list[Statement] | None = None
     # Patient groups to which the contraindication applies.
     populations: list[Population] | None = None
 
@@ -93,22 +95,22 @@ class Contraindication(Statement):
 class DoseRecommendation(Statement):
     """One regimen or administration instruction from SmPC section 4.2.
 
-    Inherits evidence from Statement. Separate regimens that differ
+    Inherits source paragraph and span from Statement. Separate regimens that differ
     by indication, population, route, or treatment phase. Populate the dedicated
     fields only when the source explicitly associates them with this regimen.
     """
 
     # Stated amount, units, range, or weight/body-surface-area basis;
     # preserve the source expression without conversion or calculation.
-    dose: str | None = None
+    dose: Statement | None = None
     # Administration frequency or timing, including stated limits.
-    frequency: str | None = None
+    frequency: Statement | None = None
     # Route or method of administration as described in the source.
-    route: str | None = None
+    route: Statement | None = None
     # Stated treatment length or stopping criteria.
-    duration: str | None = None
+    duration: Statement | None = None
     # Phase such as initiation, titration, or maintenance.
-    treatment_phase: str | None = None
+    treatment_phase: Statement | None = None
     # Associated therapeutic indication, only when the source
     # explicitly links it to this regimen.
     indication: Indication | None = None
@@ -117,27 +119,27 @@ class DoseRecommendation(Statement):
     populations: list[Population] | None = None
     # Stated titration, dose adjustment, or missed-dose instructions. Preserve
     # thresholds and conditional wording without calculating a revised dose.
-    adjustment: str | None = None
+    adjustment: Statement | None = None
     # Preparation, administration technique, or timing instructions from
     # section 4.2, including relation to food when explicitly stated.
-    administration_instructions: str | None = None
+    administration_instructions: Statement | None = None
 
 @dataclass(kw_only=True)
 class AdverseReaction(Statement):
     """An undesirable effect from SmPC section 4.8.
 
-    Inherits evidence from Statement. Preserve distinctions between
+    Inherits source paragraph and span from Statement. Preserve distinctions between
     observed reactions, reported events, and uncertain associations.
     """
 
     # Source name of the reaction or event, retaining its specificity.
-    event: str
+    event: Statement
     # Stated frequency category or numerical estimate, including
     # "not known" when explicitly reported; None means not extracted.
-    frequency: str | None = None
+    frequency: Statement | None = None
     # Explicitly stated intensity or grade; do not infer severity
     # from frequency or equate clinical seriousness with intensity.
-    severity: str | None = None
+    severity: Statement | None = None
     # Patient groups specifically associated with this reaction.
     populations: list[Population] | None = None
 
@@ -145,112 +147,112 @@ class AdverseReaction(Statement):
 class Warning(Statement):
     """A warning or precaution, primarily from SmPC section 4.4.
 
-    Inherits evidence from Statement. Explicit precautions from
+    Inherits source paragraph and span from Statement. Explicit precautions from
     sections 4.6 (fertility, pregnancy and lactation) and 4.7 (driving and machine
     use) can also be represented here, retaining their actual source section.
     """
 
     # Conditions or circumstances triggering the precaution.
-    conditions: list[str] | None = None
+    conditions: list[Statement] | None = None
     # Stated qualifiers such as route, exposure, treatment
     # timing, or concomitant therapy.
-    applicability: list[str] | None = None
+    applicability: list[Statement] | None = None
     # Patient groups to which the warning applies.
     populations: list[Population] | None = None
     # Potential harm or complication explicitly described by the source.
-    risk: str | None = None
+    risk: Statement | None = None
     # Stated action, avoidance, interruption, or precaution.
-    recommendation: str | None = None
+    recommendation: Statement | None = None
     # Stated clinical or laboratory monitoring, including timing
     # and thresholds where supplied.
-    monitoring: str | None = None
+    monitoring: Statement | None = None
 
 @dataclass(kw_only=True)
 class Interaction(Statement):
     """An interaction from SmPC section 4.5.
 
-    Inherits evidence from Statement. Use separate instances when interacting
+    Inherits source paragraph and span from Statement. Use separate instances when interacting
     substances, effects, or recommendations differ. Preserve the interaction
     description in the populated attributes.
     """
     # Named medicines, classes, foods, or other substances;
     # preserve class wording and include examples only when stated.
-    interacts_with: list[str] | None = None
+    interacts_with: list[Statement] | None = None
     # Stated pharmacokinetic or pharmacodynamic effect.
-    effect: str | None = None
+    effect: Statement | None = None
     # Explicit clinical outcome or risk of interaction.
-    clinical_consequence: str | None = None
+    clinical_consequence: Statement | None = None
     # Stated avoidance, monitoring, dose adjustment, or other
     # management instruction, preserving conditional wording.
-    recommendation: str | None = None
+    recommendation: Statement | None = None
     # Stated increase/decrease or other direction of the effect;
     # identify the affected substance or parameter in the source wording.
-    direction: str | None = None
+    direction: Statement | None = None
 
 @dataclass(kw_only=True)
 class Overdose(Statement):
     """Overdose findings and management from SmPC section 4.9."""
 
     # Reported signs, symptoms, or other consequences of overdose.
-    manifestations: list[str] | None = None
+    manifestations: list[Statement] | None = None
     # Stated treatment, monitoring, or other management; do not add advice.
-    management: str | None = None
+    management: Statement | None = None
     # Information about reported overdose cases, when provided.
-    reported_cases: str | None = None
+    reported_cases: Statement | None = None
 
 @dataclass(kw_only=True)
 class Pharmacodynamics(Statement):
     """Pharmacodynamic information from SmPC section 5.1."""
 
     # Stated therapeutic subgroup or pharmacotherapeutic classification.
-    pharmacotherapeutic_group: str | None = None
+    pharmacotherapeutic_group: Statement | None = None
     # Explicitly described target or process through which the substance acts.
-    mechanism_of_action: str | None = None
+    mechanism_of_action: Statement | None = None
     # Pharmacodynamic actions or effects stated in the source.
-    pharmacodynamic_effects: list[str] | None = None
+    pharmacodynamic_effects: list[Statement] | None = None
     # Source findings on clinical efficacy and safety.
-    clinical_efficacy_and_safety: str | None = None
+    clinical_efficacy_and_safety: Statement | None = None
 
 @dataclass(kw_only=True)
 class Pharmacokinetics(Statement):
     """Pharmacokinetic information from SmPC section 5.2."""
 
     # Stated uptake, bioavailability, or factors affecting absorption.
-    absorption: str | None = None
+    absorption: Statement | None = None
     # Stated distribution, including volume or protein binding if supplied.
-    distribution: str | None = None
+    distribution: Statement | None = None
     # Stated metabolic pathways or metabolites.
-    metabolism: str | None = None
+    metabolism: Statement | None = None
     # Stated routes or rates of excretion and elimination half-life.
-    elimination: str | None = None
+    elimination: Statement | None = None
     # Other source-supported pharmacokinetic properties not captured above.
-    pharmacokinetic_properties: list[str] | None = None
+    pharmacokinetic_properties: list[Statement] | None = None
     # Pharmacokinetic differences or findings for explicitly named groups.
-    special_populations: list[str] | None = None
+    special_populations: list[Statement] | None = None
 
 @dataclass(kw_only=True)
 class PreclinicalSafety(Statement):
     """Preclinical safety findings from SmPC section 5.3."""
 
     # Concise source-supported preclinical findings, preserving caveats.
-    findings: list[str] | None = None
+    findings: list[Statement] | None = None
     # Findings from safety pharmacology studies.
-    safety_pharmacology: str | None = None
+    safety_pharmacology: Statement | None = None
     # Other stated toxicology findings not captured by a specific field.
-    toxicology: str | None = None
+    toxicology: Statement | None = None
     # Findings on genotoxic potential.
-    genotoxicity: str | None = None
+    genotoxicity: Statement | None = None
     # Findings on carcinogenic potential.
-    carcinogenicity: str | None = None
+    carcinogenicity: Statement | None = None
     # Findings on reproductive or developmental toxicity.
-    reproductive_and_developmental_toxicity: str | None = None
+    reproductive_and_developmental_toxicity: Statement | None = None
 
 @dataclass(kw_only=True)
 class Product:
     """Product identity and clinical statements collected from one SmPC.
 
-    Clinical entries retain provenance through Statement.evidence; product
-    identity fields use identity_evidence. Empty collections mean no extracted
+    Clinical entries retain provenance through Statement paragraphs; product
+    identity fields remain strings with optional paragraph references. Empty collections mean no extracted
     entries, not confirmed absence, especially for partially processed sources.
     Other SmPC sections need additional modelling rather than being forced into
     an unrelated clinical category.
@@ -278,10 +280,10 @@ class Product:
     # Marketing authorisation holder named in section 7. This organisation
     # must not be assumed to be the manufacturer.
     marketing_authorisation_holder: str | None = None
-    # Evidence keyed by identity field name: name, manufacturer, substances,
+    # Paragraph provenance keyed by identity field name: name, manufacturer, substances,
     # description, pharmaceutical_form, or marketing_authorisation_holder.
     # Each entry holds supporting excerpts, or None when unavailable.
-    identity_evidence: dict[str, list[Evidence] | None] = field(default_factory=dict)
+    identity_evidence: dict[str, list[Paragraph] | None] = field(default_factory=dict)
     # Therapeutic indications from section 4.1.
     indications: list[Indication] = field(default_factory=list)
     # Explicit contraindications from section 4.3.
