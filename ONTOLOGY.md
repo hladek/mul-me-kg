@@ -14,6 +14,54 @@ background knowledge or move it into a field merely because no better field
 exists. Empty collections mean that no items were extracted, not that none
 exist in the source.
 
+## Annotation map
+
+The diagram summarizes concepts that can be marked in source text. Clinical
+record names (such as `Warning`) identify the kind of record; Label Studio
+captures spans for their attributes (such as `Warning.risk`). Product identity
+attributes are also annotatable. `Statement` and `Paragraph` provide shared
+text and evidence provenance rather than separate clinical labels.
+
+```mermaid
+flowchart LR
+  Source[Source paragraph] --> Evidence[Statement span and exact text]
+  Evidence --> Product[Product identity]
+  Product --> Identity[name, substances, description, pharmaceutical form,<br/>manufacturer, marketing authorisation holder]
+  Evidence --> Indication[Indication]
+  Indication --> IndAttrs[conditions, applicability, populations]
+  Evidence --> Dose[Dose recommendation]
+  Dose --> DoseAttrs[dose, frequency, route, duration, phase,<br/>adjustment, administration instructions, indication, populations]
+  Evidence --> Contra[Contraindication]
+  Contra --> ContraAttrs[conditions, applicability, populations]
+  Evidence --> Warning[Warning]
+  Warning --> WarnAttrs[conditions, applicability, populations,<br/>risk, recommendation, monitoring]
+  Evidence --> Interaction[Interaction]
+  Interaction --> InterAttrs[interacts with, effect, consequence,<br/>direction, recommendation]
+  Evidence --> Reaction[Adverse reaction]
+  Reaction --> ReactAttrs[event, frequency, severity, populations]
+  Evidence --> Overdose[Overdose]
+  Overdose --> OverAttrs[manifestations, reported cases, management]
+  Evidence --> PD[Pharmacodynamics]
+  PD --> PDAttrs[group, mechanism, effects, clinical efficacy and safety]
+  Evidence --> PK[Pharmacokinetics]
+  PK --> PKAttrs[absorption, distribution, metabolism, elimination,<br/>other properties, special populations]
+  Evidence --> Preclinical[Preclinical safety]
+  Preclinical --> PreAttrs[findings, safety pharmacology, toxicology,<br/>genotoxicity, carcinogenicity, reproductive and developmental toxicity]
+  IndAttrs --> Population[Population: patient group name]
+  DoseAttrs --> Population
+  ContraAttrs --> Population
+  WarnAttrs --> Population
+  ReactAttrs --> Population
+```
+
+In the Label Studio pilot, tasks are organized by source section and expose
+only applicable attribute labels; top-level clinical record labels are not
+used. Identity fields are offered in sections 1, 2, 3, and 7. Clinical
+attributes are offered in sections 4.1–4.9 and 5.1–5.3. Annotate exact spans
+in the source language; spans may overlap when one passage supports multiple
+attributes. `Product.id` is an ingestion identifier, and `identity_evidence`
+stores provenance, so neither is a text annotation target.
+
 ## Entities
 
 - **Product** is the medicinal product and its extracted identity and clinical

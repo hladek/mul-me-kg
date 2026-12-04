@@ -1,12 +1,54 @@
-# Ideas for a Paper on Multilingual Knowledge Graphs
+# Multilingual Medical Knowledge Graphs
 
-## Plan Phase 1 \- How to generate knowledge in a multilingual scenario?
+Research notes and tools for building multilingual knowledge graphs from
+medicine information and evaluating cross-lingual question answering.
 
-We could automatically create knowledge graphs for multiple languages and compare the results across languages with the same ontology on the parallel corpus.
+## Contents
+
+- [Research motivation](#research-motivation)
+- [Research plan](#research-plan)
+- [How to contribute](#how-to-contribute)
+- [Resources](#resources)
+- [Tools and papers](#tools-and-papers)
+- [Project workflows](#project-workflows)
+  - [Parse package inserts into sections](#parse-package-inserts-into-sections)
+  - [Extract information from SmPCs](#extract-information-from-smpcs)
+  - [Create a Label Studio SmPC pilot](#create-a-label-studio-smpc-pilot)
+
+## Research motivation
+
+Retrieval-augmented generation (RAG) systems can use knowledge graphs to
+improve performance and explainability. Structured knowledge about named
+entities and their relationships can support more accurate retrieval, provide
+transparent reasoning paths, and make these systems more useful. These
+capabilities matter in high-stakes domains such as medicine and law, where
+explainability and factual accuracy are essential.
+
+Most existing knowledge graphs are closely tied to a single language,
+predominantly English. Automatically constructing high-quality graphs for
+multilingual settings remains challenging, especially for low-resource
+languages, even as multilingual large language models improve.
+
+Medical question-answering and retrieval systems for lower-resourced languages
+often rely on English knowledge graphs or require costly language-specific
+alternatives. This limits the quality and accessibility of knowledge-intensive
+AI applications across languages.
+
+Advancing multilingual GraphRAG therefore requires methods for constructing,
+aligning, and representing multilingual and cross-lingual knowledge graphs.
+Language-agnostic representations that preserve meaning while remaining
+interpretable are a key research direction for robust and trustworthy systems.
+
+## Research plan
+
+### Phase 1: Generate knowledge in a multilingual setting
+
+We could automatically create knowledge graphs for multiple languages and
+compare them using the same ontology and a parallel corpus.
 
 1. Finish the ontology and rule extraction framework.  
 2. Set up manual annotation. Annotate several items in multiple languages.  
-3. Do evaluation study \- what is the quality of the automatically generated knowledge in multiple scenarios?
+3. Evaluate the quality of automatically generated knowledge across scenarios.
 
 Possible research questions:
 
@@ -14,13 +56,15 @@ Possible research questions:
 - What are the differences among knowledge graphs in multiple languages?  
 - Can knowledge graphs be transferred into different languages by machine translation?
 
-## Plan Phase 2 \- How to utilize knowledge graphs in a cross lingual scenario?
+### Phase 2: Use knowledge graphs across languages
 
-Use the dataset and the knowledge graphs to build and evaluate  cross-lingual / multilingual question answering system:
+Use the dataset and knowledge graphs to build and evaluate a cross-lingual or
+multilingual question-answering system:
 
 1. Propose GraphRAG for medical question answering.  
-2. Create the evaluation dataset or adjust the existing dataset. Each question will have expected answers, relevant documents and relevant knowledge.  
-3. Objectively evaluate the QA system in multiple scenarios.
+2. Create or adapt an evaluation dataset. Each question should have expected
+   answers, relevant documents, and relevant knowledge.
+3. Evaluate the QA system across multiple scenarios.
 
 Possible research questions:
 
@@ -28,22 +72,12 @@ Possible research questions:
 - Can you use multiple different language knowledge graphs with multilingual data?  
 - How can you utilize a knowledge graph in a cross-lingual scenario?
 
-## How You Can Help
+## How to contribute
 
 * Join the initiative.
 * Provide feedback on the experiment plan and research questions.
 * Help select an existing evaluation dataset or create a new one.
 * Contribute to any stage of the experiment plan, experiments, or paper writing.
-
-## Problem Statement
-
-Retrieval-augmented generation (RAG) systems can use knowledge graphs to improve both their performance and explainability. Structured knowledge about named entities and the relationships between them enables more accurate retrieval, provides transparent reasoning paths, and increases the overall usefulness of these systems. These capabilities are particularly important in high-stakes domains such as medicine and law, where explainability and factual accuracy are essential.
-
-However, most existing knowledge graphs are closely tied to a single language, predominantly English. Automatically constructing knowledge graphs for multilingual settings remains challenging, particularly when one or more of the target languages are low-resource languages. Although multilingual large language models have shown promising capabilities, generating high-quality multilingual knowledge graphs remains an open research problem.
-
-As a result, medical question-answering and retrieval systems for lower-resourced languages often rely on English knowledge graphs or require the costly manual or automatic construction of language-specific alternatives. This dependency limits both the quality and accessibility of knowledge-intensive AI applications across languages.
-
-Advancing multilingual GraphRAG systems therefore requires new methods for multilingual and cross-lingual knowledge graph construction, alignment, and representation. Developing language-agnostic knowledge representations that preserve semantic fidelity while remaining interpretable and explainable is a key research direction for enabling robust and trustworthy retrieval-augmented generation across diverse languages.
 
 ## Resources
 
@@ -52,7 +86,7 @@ Advancing multilingual GraphRAG systems therefore requires new methods for multi
 * Parallel corpus of extracted text from English and Slovak EMA package inserts: https://huggingface.co/datasets/multilingual-medical-kg/pil-spc
 * Can be extended to include additional EMA languages.
 
-## Other datasets
+### Other datasets
 
 | Dataset | Language / size | Annotations | Fit for your project |
 |---|---|---|---|
@@ -67,7 +101,9 @@ Advancing multilingual GraphRAG systems therefore requires new methods for multi
 [3]: https://www.nature.com/articles/sdata20181?utm_source=chatgpt.com "A dataset of 200 structured product labels annotated for adverse drug reactions"
 
 
-## Relevant Tools
+## Tools and papers
+
+### Relevant tools
 
 * https://labelstud.io/templates/relation_extraction - Annotation of relations
 * https://github.com/pykeen/pykeen — Graph embeddings and datasets
@@ -78,9 +114,9 @@ Advancing multilingual GraphRAG systems therefore requires new methods for multi
 * https://networkx.org/documentation/stable/index.html — Graph analysis library
 * https://gephi.org/ — Graph visualization for GraphML
 
-## Relevant Papers
+### Relevant papers
 
-## RAG Evaluation
+#### RAG evaluation
 
 - [PILs of Knowledge](https://dl.acm.org/doi/abs/10.1145/3726302.3730283) — Synthetic benchmark for evaluating QA systems on pharmaceutical Patient Information Leaflets using LLM-generated questions and answers.
 - [OAGLLM](https://link.springer.com/chapter/10.1007/978-981-96-3752-2_16) — Retrieval-augmented LLM for answering questions about medication instructions from structured drug labels.
@@ -89,7 +125,7 @@ Advancing multilingual GraphRAG systems therefore requires new methods for multi
 - [PharmaQA.IT](https://aclanthology.org/2026.eacl-industry.70/) — Expert-validated Italian QA dataset (861 entries) derived from national regulatory drug leaflets.
 - [OnSIDES](https://www.medrxiv.org/content/10.1101/2024.03.22.24304724v1) — Machine-readable adverse drug event database extracted from FDA Structured Product Labels using PubMedBERT.
 
-## Knowledge Graph Construction
+#### Knowledge graph construction
 
 - [Personalized Knowledge Graphs for the Pharmaceutical Domain](https://link.springer.com/chapter/10.1007/978-3-030-30796-7_25) — Approaches to building individualized knowledge graphs in the pharmaceutical domain.
 - [SIDEKICK](https://link.springer.com/chapter/10.1007/978-3-032-25159-6_14) — A semantically integrated resource for drug effects, indications, and contraindications.
@@ -99,7 +135,9 @@ Advancing multilingual GraphRAG systems therefore requires new methods for multi
 - [PharmGraph-Auditor](https://arxiv.org/abs/2603.10891) — A hybrid knowledge-grounded framework for safe prescription verification, combining iterative schema refinement with chain-of-verification reasoning over a unified graph and relational knowledge base.
 
 
-## Parse package inserts into sections
+## Project workflows
+
+### Parse package inserts into sections
 
 `parse_package_inserts.py` splits the Slovak (`sk`) and English (`en`) texts into
 standard numbered SmPC sections (including subsections such as `4.1`), packaging
@@ -210,7 +248,7 @@ and the JSONL command-line interface. Coverage warnings remain in the output
 for malformed, incomplete, duplicated, or unrecognized headings; lossless text
 preservation does not establish that every semantic section boundary is correct.
 
-## Extract information from SmPCs only
+### Extract information from SmPCs
 
 `extract_smpc.py` extracts the product identity and clinical statements defined
 in `ontology.py` using the OpenAI SDK. It has no CogDB dependency and does not
@@ -266,7 +304,7 @@ information yields an empty result,
 and the source section remains in the output. Heading-only sections make no API
 call. Empty results do not establish that a clinical phenomenon is absent.
 
-## Create a Label Studio SmPC pilot
+### Create a Label Studio SmPC pilot
 
 Generate a Label Studio task bundle from the first 10 records of the training
 split, in both English and Slovak:
