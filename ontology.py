@@ -2,7 +2,8 @@
 
 Process each Summary of Product Characteristics (SmPC) in its source language.
 Use the numbered sections identified by ``parse_package_inserts.py`` to populate
-the classes below. Every clinical value is a source-linked Statement within an exact Paragraph.
+the classes below. Every clinical value is a source-linked Statement within an
+exact Paragraph.
 These classes cover selected product and clinical information, rather than every
 SmPC section, and do not themselves perform parsing or runtime validation.
 
@@ -43,7 +44,7 @@ class Paragraph:
 
 @dataclass(kw_only=True)
 class Statement:
-    """Base for a clinical fact and the source excerpts supporting it."""
+    """Base for a clinical value and its source paragraph and span."""
 
     # Exact paragraph containing this value.
     paragraph: Paragraph
@@ -78,8 +79,9 @@ class Indication(Statement):
 class Contraindication(Statement):
     """An explicit contraindication, primarily from SmPC section 4.3.
 
-    Inherits source paragraph and span from Statement. Keep warnings, precautions,
-    and monitoring requirements separate unless explicitly contraindicated.
+    Inherits source paragraph and span from Statement. Keep warnings,
+    precautions, and monitoring requirements separate unless explicitly
+    contraindicated.
     """
 
     # Conditions or circumstances prohibiting use, such as a

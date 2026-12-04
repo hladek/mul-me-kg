@@ -1,7 +1,7 @@
 import unittest
 
 import ontology
-from extract_smpc import aggregate, response_schema, validate_extraction
+from extract_smpc import aggregate, response_schema, source_paragraphs, validate_extraction
 
 
 class StatementExtractionTests(unittest.TestCase):
@@ -46,7 +46,7 @@ class StatementExtractionTests(unittest.TestCase):
 
     def test_explicit_html_paragraphs_split_but_line_wraps_do_not(self):
         html_section = dict(self.section, text='Warnings\nFirst wrapped\nline.<p>Second paragraph.</p>')
-        paragraphs = __import__('extract_smpc').source_paragraphs(html_section, self.metadata)
+        paragraphs = source_paragraphs(html_section, self.metadata)
         self.assertEqual([p.exact_text for p in paragraphs],
                          ['First wrapped\nline.', 'Second paragraph.'])
 
