@@ -343,8 +343,9 @@ is retained on each Paragraph. Identity values remain strings; matching source
 paragraphs are attached as optional identity provenance when available.
 
 Local normalization applies Unicode NFC and whitespace cleanup to extracted
-clinical values while preserving exact paragraph text. It removes identical entries and
-merges otherwise identical statements, including nested populations. After each document, it repeats normalization across sections.
+clinical values while preserving exact paragraph text. It removes identical
+entries and merges otherwise identical statements. After each document, it
+repeats normalization across sections.
 It preserves case, synonyms, languages, doses, units, conditions, and differing
 clinical statements; it performs no translation, synonym linking, or external
 terminology lookup. Each section's normalized information is printed to stdout.

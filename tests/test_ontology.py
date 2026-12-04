@@ -9,8 +9,7 @@ import ontology
 
 class OntologyTests(unittest.TestCase):
     def test_statement_hierarchy_and_product_identity(self):
-        self.assertTrue(issubclass(ontology.Population, ontology.Statement))
-        self.assertEqual(get_type_hints(ontology.Population)['name'], ontology.Statement)
+        self.assertFalse(hasattr(ontology, 'Population'))
         hints = get_type_hints(ontology.Product)
         self.assertEqual(hints['name'], str)
         self.assertEqual(hints['substances'], list[str])
@@ -33,10 +32,15 @@ class OntologyTests(unittest.TestCase):
                     self.fail(f'{cls.__name__}.{field.name} remains string-valued')
 
     def test_keyword_only_and_statement_fields(self):
-        for cls in (ontology.Paragraph, ontology.Statement, ontology.Population,
-                    ontology.Indication, ontology.Product):
+        for cls in (ontology.Paragraph, ontology.Statement, ontology.Indication,
+                    ontology.Product):
             for parameter in inspect.signature(cls).parameters.values():
                 self.assertEqual(parameter.kind, inspect.Parameter.KEYWORD_ONLY)
+        for cls in (ontology.Indication, ontology.Contraindication,
+                    ontology.DoseRecommendation, ontology.AdverseReaction,
+                    ontology.Warning, ontology.Pharmacokinetics):
+            self.assertNotIn('populations', get_type_hints(cls))
+            self.assertNotIn('special_populations', get_type_hints(cls))
         fields_by_name = {f.name: f for f in fields(ontology.Statement)}
         for name in ('paragraph', 'text', 'span_start', 'span_end'):
             self.assertIs(fields_by_name[name].default, MISSING)

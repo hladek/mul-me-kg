@@ -166,8 +166,6 @@ def validate_value(value: Any, tp: Any, *, section: dict, metadata: dict,
         converted = [validate_value(v, args[0], section=section, metadata=metadata,
                                     path=f'{path}[{i}]') for i, v in enumerate(value)]
         converted = [v for v in converted if v is not None]
-        if args[0] is ontology.Population and any(v is None for v in converted):
-            return [v for v in converted if v is not None] or None
         return converted
     if origin is dict:
         if not isinstance(value, dict) or set(value) - set(IDENTITY):
@@ -206,8 +204,6 @@ def validate_value(value: Any, tp: Any, *, section: dict, metadata: dict,
             missing = {f.name for f in fields(tp)
                        if f.default is MISSING and f.default_factory is MISSING
                        and f.name not in converted}
-            if tp is ontology.Population and missing == {'name'}:
-                return None
             raise ValueError(f'{path}: {exc}') from exc
         if isinstance(instance, (ontology.Indication, ontology.Contraindication)) and not instance.conditions:
             raise ValueError(f'{path}: conditions must not be empty')

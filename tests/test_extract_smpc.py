@@ -18,12 +18,12 @@ class StatementExtractionTests(unittest.TestCase):
         warning = schema['properties']['warnings']['items']
         self.assertEqual(warning['properties']['risk']['anyOf'][0]['type'], 'string')
         self.assertNotIn('paragraph', warning['properties'])
+        self.assertNotIn('populations', warning['properties'])
         self.assertNotIn('identity_evidence', schema['properties'])
 
     def test_nested_values_match_first_occurrence_and_paragraph_relative_spans(self):
         result = validate_extraction({'warnings': [{
             'conditions': ['nausea'], 'risk': 'Adults may experience nausea.',
-            'populations': [{'name': 'Adults'}],
         }]}, self.section, self.metadata)
         warning = result['warnings'][0]
         para = warning['paragraph']
@@ -34,8 +34,16 @@ class StatementExtractionTests(unittest.TestCase):
         self.assertEqual(risk['span_start'], 0)
         self.assertEqual(risk['span_end'], len(risk['text']))
         self.assertEqual(risk['text'], 'Adults may experience nausea.')
-        self.assertEqual(warning['populations'][0]['name']['text'], 'Adults')
+        self.assertNotIn('populations', warning)
+        self.assertIn('Adults', risk['text'])
         self.assertEqual(warning['conditions'][0]['text'], 'nausea')
+
+    def test_population_object_is_rejected_as_an_unexpected_field(self):
+        with self.assertRaisesRegex(ValueError, 'unexpected fields'):
+            validate_extraction({'warnings': [{
+                'risk': 'Adults may experience nausea.',
+                'populations': [{'name': 'Adults'}],
+            }]}, self.section, self.metadata)
 
     def test_paragraph_boundaries_and_empty_entities(self):
         result = validate_extraction({'warnings': [{}, {

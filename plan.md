@@ -7,7 +7,7 @@ Complete the migration from clinical strings and separate evidence records to so
 
 ## Implementation Changes
 
-- Convert clinical scalar, optional, and list-valued string attributes to Statement, Statement | None, and list[Statement]. Keep Statement.text and Paragraph.exact_text as strings. Restore Population as a Statement subclass with a Statement name.
+- Convert clinical scalar, optional, and list-valued string attributes to Statement, Statement | None, and list[Statement]. Keep Statement.text and Paragraph.exact_text as strings. Retain patient-group qualifiers in source-backed statement values rather than separate Population records or fields.
 - Split source sections into real paragraphs at blank lines or explicit HTML paragraph tags. Preserve paragraph text and associate each paragraph with its source section. Do not treat ordinary line wraps as paragraph breaks; when no boundary appears, use the section body as one paragraph.
 - Keep model responses simple: clinical leaf values are strings and lists of strings. Python locates each value’s first exact occurrence in the source section and builds its paragraph, text, and zero-based, end-exclusive span relative to that paragraph. Reject unmatched values.
 - For each entity with populated attributes, set its inherited Statement to the paragraph of its first populated attribute in ontology field order, with text and span covering that paragraph. Omit entities with no populated attributes.

@@ -7,10 +7,11 @@ exact Paragraph.
 These classes cover selected product and clinical information, rather than every
 SmPC section, and do not themselves perform parsing or runtime validation.
 
-Preserve units, ranges, negation, uncertainty, and population or treatment
-qualifiers. Extract only explicitly stated facts; do not infer clinical advice,
-translate source values, or calculate doses. Split statements when their
-conditions, populations, regimens, or recommendations differ.
+Preserve units, ranges, negation, uncertainty, and patient-group or treatment
+qualifiers in source-supported statements. Extract only explicitly stated
+facts; do not infer clinical advice, translate source values, or calculate
+doses. Split statements when their
+conditions, regimens, or recommendations differ.
 
 Use ``None`` for an optional detail absent or unclear in the processed source.
 All constructors accept keyword arguments only. Nullable fields default to None.
@@ -54,11 +55,6 @@ class Statement:
     span_end: int
 
 @dataclass(kw_only=True)
-class Population(Statement):
-    """A patient group mentioned in a clinical statement."""
-    name: Statement
-
-@dataclass(kw_only=True)
 class Indication(Statement):
     """A therapeutic indication from SmPC section 4.1.
 
@@ -72,8 +68,6 @@ class Indication(Statement):
     # Qualifiers such as treatment line, combination therapy,
     # diagnostic criteria, or other restrictions on the indication.
     applicability: list[Statement] | None = None
-    # Patient groups eligible for this indication, when stated.
-    populations: list[Population] | None = None
 
 @dataclass(kw_only=True)
 class Contraindication(Statement):
@@ -90,16 +84,15 @@ class Contraindication(Statement):
     # Stated qualifiers limiting when the contraindication
     # applies, including thresholds, routes, or treatment combinations.
     applicability: list[Statement] | None = None
-    # Patient groups to which the contraindication applies.
-    populations: list[Population] | None = None
 
 @dataclass(kw_only=True)
 class DoseRecommendation(Statement):
     """One regimen or administration instruction from SmPC section 4.2.
 
-    Inherits source paragraph and span from Statement. Separate regimens that differ
-    by indication, population, route, or treatment phase. Populate the dedicated
-    fields only when the source explicitly associates them with this regimen.
+    Inherits source paragraph and span from Statement. Separate regimens that
+    differ by indication, patient group, route, or treatment phase. Populate
+    dedicated fields only when the source explicitly associates them with this
+    regimen; retain patient-group qualifiers in the source-backed values.
     """
 
     # Stated amount, units, range, or weight/body-surface-area basis;
@@ -116,9 +109,6 @@ class DoseRecommendation(Statement):
     # Associated therapeutic indication, only when the source
     # explicitly links it to this regimen.
     indication: Indication | None = None
-    # Patient groups to which this regimen applies, including stated age,
-    # weight, or organ-function restrictions from section 4.2.
-    populations: list[Population] | None = None
     # Stated titration, dose adjustment, or missed-dose instructions. Preserve
     # thresholds and conditional wording without calculating a revised dose.
     adjustment: Statement | None = None
@@ -142,8 +132,6 @@ class AdverseReaction(Statement):
     # Explicitly stated intensity or grade; do not infer severity
     # from frequency or equate clinical seriousness with intensity.
     severity: Statement | None = None
-    # Patient groups specifically associated with this reaction.
-    populations: list[Population] | None = None
 
 @dataclass(kw_only=True)
 class Warning(Statement):
@@ -159,8 +147,6 @@ class Warning(Statement):
     # Stated qualifiers such as route, exposure, treatment
     # timing, or concomitant therapy.
     applicability: list[Statement] | None = None
-    # Patient groups to which the warning applies.
-    populations: list[Population] | None = None
     # Potential harm or complication explicitly described by the source.
     risk: Statement | None = None
     # Stated action, avoidance, interruption, or precaution.
@@ -229,8 +215,6 @@ class Pharmacokinetics(Statement):
     elimination: Statement | None = None
     # Other source-supported pharmacokinetic properties not captured above.
     pharmacokinetic_properties: list[Statement] | None = None
-    # Pharmacokinetic differences or findings for explicitly named groups.
-    special_populations: list[Statement] | None = None
 
 @dataclass(kw_only=True)
 class PreclinicalSafety(Statement):
@@ -298,7 +282,7 @@ class Product:
     # represented precautions from sections 4.6 and 4.7.
     warnings: list[Warning] = field(default_factory=list)
     # Undesirable effects from section 4.8, with stated frequency, severity,
-    # and affected patient groups retained in each reaction.
+    # and patient-group qualifiers retained in source-backed values.
     adverse_reactions: list[AdverseReaction] = field(default_factory=list)
     # Overdose information from section 4.9.
     overdose: list[Overdose] = field(default_factory=list)

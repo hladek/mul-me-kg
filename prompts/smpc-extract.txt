@@ -9,7 +9,9 @@ in referenced sections, use medical background knowledge, or infer facts from
 the dataset product name. Never translate extracted values.
 
 Use the original language. Preserve product strengths and formulations, units,
-ranges, negation, uncertainty, treatment conditions, populations, and timing.
+ranges, negation, uncertainty, treatment conditions, patient-group qualifiers,
+and timing within the source-backed values. Do not return patient groups as
+separate nested objects.
 Never calculate doses, convert units, expand abbreviations, or merge synonyms.
 Keep regimens and statements separate when their applicability differs.
 Missing optional details may be omitted or null. Empty collections mean no
