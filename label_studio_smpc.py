@@ -1,42 +1,19 @@
 #!/usr/bin/env python3
-"""Build an importable Label Studio pilot bundle for ontology-guided SmPC spans."""
+"""Build an importable Label Studio pilot bundle for SmPC quote spans."""
 from __future__ import annotations
 
 import argparse
-from dataclasses import fields, is_dataclass
 import hashlib
 import json
 from pathlib import Path
 import types
-from typing import Any, Union, get_args, get_origin, get_type_hints
-from xml.sax.saxutils import escape
+from typing import Any, Union, get_args, get_origin
 
-import ontology
+from ontodantic import QuoteModel, SECTION_OUTPUT_MODELS
 from parse_package_inserts import DATASET_ID, parse_smpc
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_OUTPUT = ROOT / "output" / "label-studio" / "smpc-pilot"
-
-IDENTITY_FIELDS = {
-    "1": ("name",),
-    "2": ("substances",),
-    "3": ("description", "pharmaceutical_form"),
-    "7": ("manufacturer", "marketing_authorisation_holder"),
-}
-SECTION_TYPES = {
-    "4.1": ("indications", ontology.Indication),
-    "4.2": ("dosage", ontology.DoseRecommendation),
-    "4.3": ("contraindications", ontology.Contraindication),
-    "4.4": ("warnings", ontology.Warning),
-    "4.5": ("interactions", ontology.Interaction),
-    "4.6": ("warnings", ontology.Warning),
-    "4.7": ("warnings", ontology.Warning),
-    "4.8": ("adverse_reactions", ontology.AdverseReaction),
-    "4.9": ("overdose", ontology.Overdose),
-    "5.1": ("pharmacodynamics", ontology.Pharmacodynamics),
-    "5.2": ("pharmacokinetics", ontology.Pharmacokinetics),
-    "5.3": ("preclinical_safety", ontology.PreclinicalSafety),
-}
 
 
 def section_id(section: dict[str, Any]) -> str:
@@ -54,45 +31,47 @@ def source_identifier(record_id: str, language: str, text: str, document_index: 
 def unwrap_type(tp: Any) -> Any:
     origin = get_origin(tp)
     args = get_args(tp)
-    if origin in (types.UnionType, Union):
-        return next((arg for arg in args if arg is not type(None)), tp)
+    if origin in (types.UnionType, Union) and len(args) == 2 and type(None) in args:
+        return unwrap_type(next(arg for arg in args if arg is not type(None)))
+    if origin is list and args:
+        return unwrap_type(args[0])
     return tp
 
 
-def span_labels(entity_type: type, prefix: str | None = None,
-                seen: frozenset[type] = frozenset()) -> list[str]:
+def span_labels(entity_type: type[QuoteModel], prefix: str | None = None,
+                seen: frozenset[type[QuoteModel]] = frozenset()) -> list[str]:
     """Return labels for text-valued fields recursively nested under an entity."""
     if entity_type in seen:
         return []
     seen = seen | {entity_type}
+    if prefix is None:
+        prefix = entity_type.__name__.removesuffix("Quote")
     result: list[str] = []
-    for field in fields(entity_type):
-        if field.name in {"paragraph", "text", "span_start", "span_end", "identity_evidence", "id"}:
+    for name, field in entity_type.model_fields.items():
+        if name == "text":
             continue
-        field_type = unwrap_type(get_type_hints(entity_type)[field.name])
-        origin = get_origin(field_type)
-        args = get_args(field_type)
-        item_type = args[0] if origin is list and args else field_type
-        path = f"{prefix}.{field.name}" if prefix else f"{entity_type.__name__}.{field.name}"
-        if item_type in (str, ontology.Statement):
+        field_type = unwrap_type(field.annotation)
+        path = f"{prefix}.{name}"
+        if field_type is str:
             result.append(path)
-        elif isinstance(item_type, type) and is_dataclass(item_type):
-            result.extend(span_labels(item_type, path, seen))
+        elif isinstance(field_type, type) and issubclass(field_type, QuoteModel):
+            result.extend(span_labels(field_type, path, seen))
     return result
 
 
 def section_span_labels(section: dict[str, Any]) -> list[str]:
     """Return attribute-only span tags applicable to one section."""
-    labels: list[str] = []
-    number = section.get("number")
-    labels.extend(
-        f"Product.{field_name}"
-        for field_name in IDENTITY_FIELDS.get(number, ())
-    )
-    statement_type = SECTION_TYPES.get(number)
-    if statement_type:
-        labels.extend(span_labels(statement_type[1]))
-    return list(dict.fromkeys(labels))
+    model = SECTION_OUTPUT_MODELS.get(section.get("number"))
+    if model is None:
+        return []
+    identity_labels, clinical_labels = [], []
+    for name, field in model.model_fields.items():
+        field_type = unwrap_type(field.annotation)
+        if field_type is str:
+            identity_labels.append(f"Product.{name}")
+        elif isinstance(field_type, type) and issubclass(field_type, QuoteModel):
+            clinical_labels.extend(span_labels(field_type))
+    return list(dict.fromkeys(sorted(identity_labels) + clinical_labels))
 
 
 def labeling_config() -> str:

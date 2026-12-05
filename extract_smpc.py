@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import MISSING, asdict, fields, is_dataclass
-from functools import lru_cache
 import hashlib
 from itertools import islice
 import json
@@ -12,11 +10,10 @@ import os
 from pathlib import Path
 import re
 import sys
-import types
-from typing import Any, get_args, get_origin, get_type_hints
+from typing import Any
 import unicodedata
 
-import ontology
+from ontodantic import QuoteModel, SECTION_OUTPUT_MODELS, VeterinarySectionOutput
 from parse_package_inserts import DATASET_ID, fold, parse_smpc, records_from
 
 ROOT = Path(__file__).resolve().parent
@@ -26,7 +23,7 @@ IDENTITY = ('name', 'manufacturer', 'substances', 'description',
 COLLECTIONS = ('substances', 'indications', 'contraindications', 'interactions',
                'dosage', 'warnings', 'adverse_reactions', 'overdose',
                'pharmacodynamics', 'pharmacokinetics', 'preclinical_safety')
-VERSION = 1
+VERSION = 2
 
 
 def digest(value: str) -> str:
@@ -37,221 +34,93 @@ def encoded(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True)
 
 
-@lru_cache(maxsize=None)
-def hints(cls: type) -> dict:
-    return get_type_hints(cls)
+def section_body(section: dict) -> str:
+    return section['text'][section['heading_end'] - section['start']:]
 
 
-def response_schema(tp: Any) -> dict:
-    """Derive the response contract from the actual ontology, not a second model."""
-    origin, args = get_origin(tp), get_args(tp)
-    if origin is types.UnionType:
-        return {'anyOf': [response_schema(arg) for arg in args]}
-    if tp is type(None):
-        return {'type': 'null'}
-    if tp is str:
-        return {'type': 'string', 'minLength': 1}
-    if tp is ontology.Statement:
-        return {'type': 'string', 'minLength': 1}
-    if tp is int:
-        return {'type': 'integer'}
-    if origin is list:
-        schema = {'type': 'array', 'items': response_schema(args[0])}
-        return schema
-    if origin is dict:
-        # Product.identity_evidence is the ontology's only dictionary field.
-        return {'type': 'object', 'properties': {
-            key: response_schema(args[1]) for key in IDENTITY},
-            'additionalProperties': False}
-    if tp is ontology.Paragraph:
-        return {'type': 'object'}
-    if is_dataclass(tp):
-        attributes = [f for f in fields(tp) if f.name not in {'paragraph', 'text', 'span_start', 'span_end'}
-                      and not (tp is ontology.Product and f.name in {'id', 'identity_evidence'})]
-        return {'type': 'object', 'properties': {
-            f.name: response_schema(hints(tp)[f.name]) for f in attributes},
-            'required': [] if tp is ontology.Product else [
-                f.name for f in attributes
-                if f.default is MISSING and f.default_factory is MISSING],
-            'additionalProperties': False}
-    raise TypeError(f'Unsupported ontology type: {tp}')
+def source_paragraphs(section: dict, metadata: dict) -> list[dict]:
+    pieces = re.split(r'(?i)</p\s*>|<p\b[^>]*>|\n\s*\n', section_body(section))
+    return [{
+        'source_id': metadata['source_id'],
+        'document_title': metadata['record_name'],
+        'section_title': section['title'],
+        'section_id': section['section_id'],
+        'exact_text': piece,
+        'language': metadata['language'],
+    } for piece in pieces if piece.strip()]
 
 
-def source_paragraphs(section: dict, metadata: dict) -> list[ontology.Paragraph]:
-    body = section['text'][section['heading_end'] - section['start']:]
-    pieces = re.split(r'(?i)</p\s*>|<p\b[^>]*>|\n\s*\n', body)
-    return [ontology.Paragraph(source_id=metadata['source_id'],
-        document_title=metadata['record_name'], section_title=section['title'],
-        section_id=section['section_id'], exact_text=piece,
-        language=metadata['language']) for piece in pieces if piece.strip()]
-
-
-def locate(value: str, paragraphs: list[ontology.Paragraph], path: str):
+def locate(value: str, paragraphs: list[dict]) -> tuple[dict | None, int | None, int | None]:
     for paragraph in paragraphs:
-        start = paragraph.exact_text.find(value)
+        start = paragraph['exact_text'].find(value)
         if start >= 0:
             return paragraph, start, start + len(value)
-    raise ValueError(f'{path}: value does not occur in any source paragraph')
+    return None, None, None
 
 
 def clean_string(value: str) -> str:
     return re.sub(r'\s+', ' ', unicodedata.normalize('NFC', value)).strip()
 
 
-def fact_key(value: Any) -> str:
-    def without_evidence(item):
-        if isinstance(item, dict):
-            return {k: without_evidence(v) for k, v in item.items() if k != 'evidence'}
-        if isinstance(item, list):
-            return [without_evidence(v) for v in item]
-        return item
-    return encoded(without_evidence(value))
-
-
 def merge_duplicates(items: list) -> list:
-    result, positions = [], {}
+    unique = {}
     for item in items:
-        key = fact_key(item)
-        if key not in positions:
-            positions[key] = len(result)
-            result.append(item)
-        else:
-            result[positions[key]] = combine(result[positions[key]], item)
-    return result
+        unique.setdefault(encoded(item), item)
+    return list(unique.values())
 
 
-def combine(left: Any, right: Any) -> Any:
-    """Merge provenance recursively only for otherwise identical facts."""
-    if left is None:
-        return right
-    if right is None:
-        return left
-    if isinstance(left, list):
-        return merge_duplicates(left + right)
-    if isinstance(left, dict):
-        return {key: combine(value, right[key]) for key, value in left.items()}
-    return left
-
-
-def normalize(value: Any) -> Any:
+def deduplicate(value: Any) -> Any:
     if isinstance(value, dict):
-        return {k: v if k in {'exact_text', 'text', 'span_start', 'span_end'} else normalize(v)
-                for k, v in value.items()}
+        return {key: deduplicate(item) for key, item in value.items()}
     if isinstance(value, list):
-        return merge_duplicates([normalize(item) for item in value])
-    return clean_string(value) if isinstance(value, str) else value
+        return merge_duplicates([deduplicate(item) for item in value])
+    return value
 
 
-def validate_value(value: Any, tp: Any, *, section: dict, metadata: dict,
-                   path: str = 'response') -> Any:
-    """Validate and materialize nested dataclasses, supplying evidence metadata."""
-    origin, args = get_origin(tp), get_args(tp)
-    if origin is types.UnionType:
-        if value is None and type(None) in args:
+def materialize_extraction(output: QuoteModel, section: dict, metadata: dict) -> tuple[dict, list[str]]:
+    """Attach provenance to validated quotes, keeping offsets relative to their paragraphs."""
+    values = deduplicate(output.model_dump())
+    paragraphs = source_paragraphs(section, metadata)
+    unmatched = []
+
+    def statement(quote: str, path: str) -> dict:
+        if not quote.strip():
+            raise ValueError(f'{path}: expected a nonempty quote')
+        paragraph, start, end = locate(quote, paragraphs)
+        if paragraph is None:
+            unmatched.append(path)
+        return {'text': quote, 'paragraph': paragraph, 'span_start': start, 'span_end': end}
+
+    def clinical(value: Any, path: str) -> Any:
+        if value is None:
             return None
-        return validate_value(value, next(a for a in args if a is not type(None)),
-                              section=section, metadata=metadata, path=path)
-    if tp is str:
-        if not isinstance(value, str) or not clean_string(value):
-            raise ValueError(f'{path}: expected a nonempty string')
-        return value
-    if tp is ontology.Statement:
-        if not isinstance(value, str) or not clean_string(value):
-            raise ValueError(f'{path}: expected a nonempty string')
-        paragraph, start, end = locate(value, source_paragraphs(section, metadata), path)
-        return ontology.Statement(paragraph=paragraph, text=value, span_start=start, span_end=end)
-    if origin is list:
-        if not isinstance(value, list):
-            raise ValueError(f'{path}: expected an array')
-        converted = [validate_value(v, args[0], section=section, metadata=metadata,
-                                    path=f'{path}[{i}]') for i, v in enumerate(value)]
-        converted = [v for v in converted if v is not None]
-        return converted
-    if origin is dict:
-        if not isinstance(value, dict) or set(value) - set(IDENTITY):
-            raise ValueError(f'{path}: expected identity field evidence')
-        return {k: validate_value(v, args[1], section=section, metadata=metadata,
-                                   path=f'{path}.{k}') for k, v in value.items()}
-    if is_dataclass(tp):
-        if not isinstance(value, dict):
-            raise ValueError(f'{path}: expected an object')
-        allowed = {f.name for f in fields(tp)} - {'paragraph', 'text', 'span_start', 'span_end'}
-        if set(value) - allowed:
-            raise ValueError(f'{path}: unexpected fields {sorted(set(value) - allowed)}')
-        converted = {k: validate_value(v, hints(tp)[k], section=section,
-                                       metadata=metadata, path=f'{path}.{k}')
-                     for k, v in value.items()}
-        if issubclass(tp, ontology.Statement):
-            populated = next((converted[f.name] for f in fields(tp)
-                              if f.name in converted and converted[f.name] is not None
-                              and converted[f.name] != []), None)
-            if populated is None:
-                return None
-            sample = populated
-            while isinstance(sample, list) and sample:
-                sample = sample[0]
-            if isinstance(sample, ontology.Statement):
-                para = sample.paragraph
-            elif isinstance(sample, str):
-                para, _, _ = locate(sample, source_paragraphs(section, metadata), path)
-            else:
-                para = source_paragraphs(section, metadata)[0]
-            converted.update(paragraph=para, text=para.exact_text,
-                             span_start=0, span_end=len(para.exact_text))
-        try:
-            instance = tp(**converted)
-        except TypeError as exc:
-            missing = {f.name for f in fields(tp)
-                       if f.default is MISSING and f.default_factory is MISSING
-                       and f.name not in converted}
-            raise ValueError(f'{path}: {exc}') from exc
-        if isinstance(instance, (ontology.Indication, ontology.Contraindication)) and not instance.conditions:
-            raise ValueError(f'{path}: conditions must not be empty')
-        return instance
-    raise TypeError(f'Unsupported ontology type at {path}: {tp}')
+        if isinstance(value, list):
+            return [clinical(item, f'{path}[{i}]') for i, item in enumerate(value)]
+        if isinstance(value, dict):
+            result = statement(value['text'], f'{path}.text')
+            result.update({key: clinical(item, f'{path}.{key}')
+                           for key, item in value.items() if key != 'text'})
+            return result
+        return statement(value, path)
 
-
-def validate_extraction(value: Any, section: dict, metadata: dict) -> dict:
-    if not isinstance(value, dict):
-        raise ValueError('Expected a partial Product JSON object')
-    allowed = set(hints(ontology.Product)) - {'id', 'identity_evidence'}
-    if set(value) - allowed:
-        raise ValueError(f'Unexpected Product fields: {sorted(set(value) - allowed)}')
-    result = {}
-    for key, item in value.items():
-        # Product.name is required only after document aggregation.
-        converted = validate_value(item, hints(ontology.Product)[key], section=section,
-                                   metadata=metadata, path=key)
-        result[key] = converted
-    # Identity stays string-valued, with optional paragraph provenance located
-    # locally in the same source section.
-    identity_paragraphs = source_paragraphs(section, metadata)
-    identity_evidence = {}
-    for key in IDENTITY:
-        value_for_key = result.get(key)
-        values = value_for_key if isinstance(value_for_key, list) else [value_for_key]
+    information, identity_evidence = {}, {}
+    for key, value in values.items():
+        if key not in IDENTITY:
+            information[key] = clinical(value, key)
+            continue
+        information[key] = value
+        quotes = value if isinstance(value, list) else [value]
         matched = []
-        for value_item in values:
-            if isinstance(value_item, str):
-                try:
-                    paragraph, _, _ = locate(value_item, identity_paragraphs, key)
-                    if paragraph not in matched:
-                        matched.append(paragraph)
-                except ValueError:
-                    continue
+        for i, quote in enumerate(quotes):
+            if quote is not None:
+                path = f'{key}[{i}]' if isinstance(value, list) else key
+                paragraph = statement(quote, path)['paragraph']
+                if paragraph is not None and paragraph not in matched:
+                    matched.append(paragraph)
         if matched:
             identity_evidence[key] = matched
-    result['identity_evidence'] = identity_evidence
-
-    def serialize(item):
-        if is_dataclass(item):
-            return asdict(item)
-        if isinstance(item, list):
-            return [serialize(v) for v in item]
-        if isinstance(item, dict):
-            return {k: serialize(v) for k, v in item.items()}
-        return item
-    return normalize(serialize(result))
+    information['identity_evidence'] = identity_evidence
+    return information, unmatched
 
 
 def section_guidance(section: dict, template: str) -> str:
@@ -275,58 +144,64 @@ def section_guidance(section: dict, template: str) -> str:
     return 'smpc-other.txt'
 
 
+def section_output_model(section: dict, template: str) -> type[QuoteModel] | None:
+    if template == 'veterinary':
+        return VeterinarySectionOutput
+    return SECTION_OUTPUT_MODELS.get(section['number'])
+
+
 def extract_section(client: Any, model: str, prompts: dict, section: dict,
-                    metadata: dict, template: str) -> dict:
-    guidance = section_guidance(section, template)
+                    metadata: dict, template: str, guidance: str,
+                    output_model: type[QuoteModel]) -> tuple[dict, list[str]]:
     system = prompts['smpc-extract.txt'] + '\n\n' + prompts[guidance]
     user = {'record_name': metadata['record_name'], 'language': metadata['language'],
             'source_id': metadata['source_id'], 'template': template,
             'section_id': section['section_id'], 'section_title': section['title'],
-            'source_start': section['start'], 'source_end': section['end'],
-            'response_schema': response_schema(ontology.Product),
-            'source_section': section['text']}
-    response = client.chat.completions.create(
+            'source_start': section['heading_end'], 'source_end': section['end'],
+            'source_section': section_body(section)}
+    response = client.chat.completions.parse(
         model=model, messages=[{'role': 'system', 'content': system},
                                {'role': 'user', 'content': encoded(user)}],
-        response_format={'type': 'json_object'})
-    choice = response.choices[0]
-    if getattr(choice, 'finish_reason', None) not in (None, 'stop'):
-        raise ValueError(f'Incomplete model response: {choice.finish_reason}')
-    content = choice.message.content
-    if not isinstance(content, str) or not content.strip():
+        response_format=output_model)
+    if not response.choices:
         raise ValueError('Empty model response')
-    return validate_extraction(json.loads(content), section, metadata)
+    choice = response.choices[0]
+    if choice.message.refusal:
+        raise ValueError(f'Model refused extraction: {choice.message.refusal}')
+    if choice.finish_reason != 'stop':
+        raise ValueError(f'Incomplete model response: {choice.finish_reason}')
+    if choice.message.parsed is None:
+        raise ValueError('No parsed model response')
+    return materialize_extraction(choice.message.parsed, section, metadata)
 
 
 def aggregate(sections: list[dict], source_id: str) -> tuple[dict | None, dict, dict, list]:
     merged = {key: [] for key in COLLECTIONS}
     merged['identity_evidence'] = {}
-    candidates = {key: [] for key in IDENTITY if key != 'substances'}
+    candidates = {key: {} for key in IDENTITY if key != 'substances'}
     for section in sections:
         info = section['information']
         for key in COLLECTIONS:
             merged[key].extend(info.get(key, []))
         for key in candidates:
             if info.get(key) is not None:
-                candidates[key].append(info[key])
+                candidates[key].setdefault(clean_string(info[key]), info[key])
         for key, evidence in info.get('identity_evidence', {}).items():
             previous = merged['identity_evidence'].get(key)
             merged['identity_evidence'][key] = (previous or []) + (evidence or []) or None
     conflicts, warnings = {}, []
-    for key, values in candidates.items():
-        values = merge_duplicates(values)
+    for key, choices in candidates.items():
+        values = list(choices.values())
         if len(values) > 1:
             conflicts[key] = values
             warnings.append(f'conflicting_identity:{key}')
         merged[key] = values[0] if len(values) == 1 else None
-    merged = normalize(merged)
+    merged = deduplicate(merged)
     merged['id'] = source_id
     if not merged['name']:
         warnings.append('no_unambiguous_product_name')
         return None, merged, conflicts, warnings
-    # Runtime validation has already materialized nested types per section.
-    product = asdict(ontology.Product(**merged))
-    return product, {}, conflicts, warnings
+    return merged, {}, conflicts, warnings
 
 
 def atomic_json(path: Path, value: dict) -> None:
@@ -343,7 +218,7 @@ def process_document(client: Any, *, model: str, prompts: dict, metadata: dict,
     run = digest(encoded({'version': VERSION, 'metadata': metadata, 'model': model,
                           'prompts': prompts, 'implementation': {
                               name: digest((ROOT / name).read_text(encoding='utf-8'))
-                              for name in ('extract_smpc.py', 'ontology.py', 'parse_package_inserts.py')}}))
+                              for name in ('extract_smpc.py', 'ontodantic.py', 'parse_package_inserts.py')}}))
     pending = output_path.with_suffix('.json.incomplete')
     if output_path.exists() and not pending.exists() and not overwrite:
         previous = json.loads(output_path.read_text(encoding='utf-8'))
@@ -369,15 +244,24 @@ def process_document(client: Any, *, model: str, prompts: dict, metadata: dict,
             f"smpc:{section['document_index']}:{section['number'] or 'introduction'}@{section['start']}")
         identifier = section['section_id']
         if identifier not in done:
-            body = section['text'][section['heading_end'] - section['start']:]
+            guidance = section_guidance(section, template)
+            output_model = section_output_model(section, template)
             has_body = bool(re.sub(
-                r'</?[A-Za-z][A-Za-z0-9]*(?:\s+[^<>\n]*)?\s*/?>|[\s#*_`]', '', body))
-            try:
-                info = extract_section(client, model, prompts, section, metadata, template) if has_body else {}
-            except Exception as exc:
-                raise RuntimeError(f"{metadata['source_id']}, section {identifier}: {exc}") from exc
-            section.update(information=info, status='extracted' if has_body else 'heading_only',
-                           guidance_prompt=section_guidance(section, template))
+                r'</?[A-Za-z][A-Za-z0-9]*(?:\s+[^<>\n]*)?\s*/?>|[\s#*_`]', '', section_body(section)))
+            info, unmatched = {}, []
+            if not has_body:
+                status = 'heading_only'
+            elif output_model is None:
+                status = 'unsupported'
+            else:
+                try:
+                    info, unmatched = extract_section(
+                        client, model, prompts, section, metadata, template, guidance, output_model)
+                except Exception as exc:
+                    raise RuntimeError(f"{metadata['source_id']}, section {identifier}: {exc}") from exc
+                status = 'extracted'
+            section.update(information=info, status=status, guidance_prompt=guidance,
+                           unmatched_quotes=unmatched)
             state['sections'].append(section)
             done[identifier] = section
             atomic_json(pending, state)

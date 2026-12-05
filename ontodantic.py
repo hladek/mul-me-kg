@@ -1,14 +1,13 @@
 """Pydantic output models for quote-backed SmPC extraction.
 
-Each response model describes the knowledge represented by ``ontology.py`` for
-one source section. Every extracted value is a verbatim quote from that
-section. Paragraph metadata and offsets are assigned by the ingestion pipeline,
-so they are intentionally absent here.
+Each response model describes the information to extract from one source
+section as verbatim quotes. The ingestion pipeline assigns paragraph metadata
+and offsets.
 """
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, create_model
 
 
 def _quote(description: str) -> Field:
@@ -25,7 +24,7 @@ class IndicationQuote(QuoteModel):
     """Can occur in sections 4.1 and 4.2 (when linked to a dose)."""
 
     text: str = _quote("Quote describing this therapeutic indication.")
-    conditions: list[str] = Field(description="Quoted diseases or conditions.")
+    conditions: list[str] = Field(min_length=1, description="Quoted diseases or conditions.")
     applicability: list[str] = Field(
         default_factory=list,
         description="Quoted treatment, diagnostic, or patient-group qualifiers.",
@@ -36,7 +35,9 @@ class ContraindicationQuote(QuoteModel):
     """Can occur in section 4.3."""
 
     text: str = _quote("Quote describing this contraindication.")
-    conditions: list[str] = Field(description="Quoted prohibited conditions or circumstances.")
+    conditions: list[str] = Field(
+        min_length=1, description="Quoted prohibited conditions or circumstances."
+    )
     applicability: list[str] = Field(
         default_factory=list, description="Quoted qualifiers limiting when it applies."
     )
@@ -270,3 +271,14 @@ SECTION_OUTPUT_MODELS: dict[str, type[QuoteModel]] = {
     "5.3": Section53Output,
     "7": Section7Output,
 }
+
+
+def _veterinary_output_model() -> type[QuoteModel]:
+    fields = {}
+    for model in SECTION_OUTPUT_MODELS.values():
+        for name, field in model.model_fields.items():
+            fields.setdefault(name, (field.annotation, field))
+    return create_model("VeterinarySectionOutput", __base__=QuoteModel, **fields)
+
+
+VeterinarySectionOutput = _veterinary_output_model()

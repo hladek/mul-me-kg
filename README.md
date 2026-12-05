@@ -250,15 +250,16 @@ preservation does not establish that every semantic section boundary is correct.
 
 ### Extract information from SmPCs
 
-`extract_smpc.py` extracts the product identity and clinical statements defined
-in `ontology.py` using the OpenAI SDK. It has no CogDB dependency and does not
-import the graph builder. Install `openai`, `python-dotenv`, and `datasets`
-(the last is needed only for Hugging Face or Arrow input).
+`extract_smpc.py` extracts product identity and clinical statements using the
+Pydantic response models in `ontodantic.py`. Install `openai`, `pydantic`, and
+`python-dotenv`. Hugging Face or Arrow input also requires `datasets`.
 
 Configure `OPENAI_API_KEY` and `MODEL_NAME` in the environment or `.env`.
 `AUTH_TOKEN` and `BASE_URL` are also supported for compatibility with existing
 configuration; they take precedence over `OPENAI_API_KEY` and
 `OPENAI_BASE_URL`, respectively. `--model` overrides `MODEL_NAME`.
+The configured endpoint and model must support strict JSON Schema structured
+outputs through Chat Completions.
 
 Process a small sample from a raw bilingual JSONL file:
 
@@ -290,19 +291,56 @@ with a warning. Missing or malformed source boundary markers may still require
 manual review. Repeated SmPCs are processed separately, and veterinary headings
 select extraction guidance by meaning rather than human section numbering.
 
-Prompts live in `prompts/smpc-*.txt`; use `--prompt-dir` to choose another folder
-containing the same four filenames. Each section with body text gets a separate
-API request. The partial Product response schema is generated from `ontology.py`.
-The shared prompt requests source-language clinical values as strings and lists
-of strings. Python locates each value in the source paragraphs and records
-paragraph-relative spans. Product identity fields remain strings.
-Additional prompts guide identity, clinical, and other sections. Clinical
-coverage includes overdose (4.9), pharmacodynamics (5.1), pharmacokinetics
-(5.2), and preclinical safety (5.3), alongside the clinical particulars
-described above. The ontology does not cover every SmPC fact: unsupported
-information yields an empty result,
-and the source section remains in the output. Heading-only sections make no API
-call. Empty results do not establish that a clinical phenomenon is absent.
+Prompts live in `prompts/smpc-*.txt`. Use `--prompt-dir` to choose another folder
+containing the same four filenames. Each supported section with body text gets
+a separate API request using a Pydantic response schema. Human sections use the
+model assigned to their section number. Veterinary sections use a combined
+model with heading-based guidance. Heading-only and unsupported human sections
+retain their original text and status in the output and make no API call.
+
+The model returns exact source-language quotes for each clinical entry, its
+attributes, and product identity fields. The extractor looks for the first
+exact occurrence of each quote in the section body. Paragraphs split at blank
+lines or explicit HTML paragraph tags. Ordinary line wraps remain within one
+paragraph. Clinical spans are zero-based and end-exclusive relative to the
+matched paragraph. Identity values remain strings with matching paragraphs in
+`identity_evidence`.
+
+The extractor keeps unmatched quotes and records their field paths in
+`unmatched_quotes`. Unmatched clinical quotes have null paragraph and offsets.
+Identical entries are deduplicated and quote text is preserved verbatim.
+Scalar identity candidates are compared after Unicode NFC and whitespace
+normalization. Each section's information is printed to stdout.
+
+By default, files are written to `output/smpc/<language>/<split>/`. There is one
+UTF-8 `.json` file per SmPC, with a name derived from the record name, record
+identity/content hash, and SmPC index. Use `--output-dir` to change the root.
+Each file contains:
+
+- `metadata`: record identity, language, input source, source hash, SmPC index,
+  and offsets into the original language text.
+- `model`, `prompt_hashes`, and `run_fingerprint`: extraction configuration.
+- `template`, `parser_warnings`, and `normalization_warnings`: review context.
+- `sections`: original parser spans, status, selected guidance prompt,
+  `unmatched_quotes` field paths, and `information` objects containing quotes
+  and their available source provenance.
+- `product`: aggregated information matching the existing Product fields.
+- `identity_conflicts`: differing values for scalar identity fields. Conflicting
+  optional fields are left null in the aggregate; all values and evidence remain
+  available in section results.
+
+If no unambiguous product name was extracted, `product` is
+null and `partial_product` retains the aggregated information. The record name
+is never silently substituted for a missing extracted product name.
+
+Successful sections are saved atomically to `.json.incomplete` checkpoints.
+Rerunning resumes matching checkpoints and prints their section results again.
+Completed documents are skipped. Changed inputs produce distinct identities;
+changed prompts, model, implementation, or input-source metadata require
+`--overwrite` for an existing output/checkpoint. Overwrite starts that document
+again. Failures retain checkpoints, report document/section context, and produce
+a nonzero exit status after remaining documents are attempted. No graph database
+is created or updated.
 
 ### Create a Label Studio SmPC pilot
 
@@ -333,49 +371,3 @@ for its section; top-level entity labels are excluded.
 Mark exact evidence spans for the applicable attributes. Span offsets in Label
 Studio are relative to `section_text`; add `section_start` for offsets into the
 source document. Overlapping spans are allowed.
-
-After every section, the pipeline validates response types and locates each
-clinical value at its first exact occurrence in a source paragraph. Unmatched
-values are rejected. Paragraphs split at blank lines or explicit HTML paragraph
-tags; ordinary line wraps remain within one paragraph. Statement spans are
-zero-based and end-exclusive relative to the paragraph. Source section metadata
-is retained on each Paragraph. Identity values remain strings; matching source
-paragraphs are attached as optional identity provenance when available.
-
-Local normalization applies Unicode NFC and whitespace cleanup to extracted
-clinical values while preserving exact paragraph text. It removes identical
-entries and merges otherwise identical statements. After each document, it
-repeats normalization across sections.
-It preserves case, synonyms, languages, doses, units, conditions, and differing
-clinical statements; it performs no translation, synonym linking, or external
-terminology lookup. Each section's normalized information is printed to stdout.
-
-By default, files are written to `output/smpc/<language>/<split>/`. There is one
-UTF-8 `.json` file per SmPC, with a name derived from the record name, record
-identity/content hash, and SmPC index. Use `--output-dir` to change the root.
-Each file contains:
-
-- `metadata`: record identity, language, input source, source hash, SmPC index,
-  and offsets into the original language text.
-- `model`, `prompt_hashes`, and `run_fingerprint`: extraction configuration.
-- `template`, `parser_warnings`, and `normalization_warnings`: review context.
-- `sections`: original parser spans, status, selected guidance prompt, and
-  normalized `information` objects with Paragraph-backed Statement values and
-  source metadata. Product identity values remain strings.
-- `product`: aggregated information matching the existing Product fields.
-- `identity_conflicts`: differing values for scalar identity fields. Conflicting
-  optional fields are left null in the aggregate; all values and evidence remain
-  available in section results.
-
-If no unambiguous, source-supported product name is available, `product` is
-null and `partial_product` retains the aggregated information. The record name
-is never silently substituted for a missing extracted product name.
-
-Successful sections are saved atomically to `.json.incomplete` checkpoints.
-Rerunning resumes matching checkpoints and prints their section results again.
-Completed documents are skipped. Changed inputs produce distinct identities;
-changed prompts, model, implementation, or input-source metadata require
-`--overwrite` for an existing output/checkpoint. Overwrite starts that document
-again. Failures retain checkpoints, report document/section context, and produce
-a nonzero exit status after remaining documents are attempted. No graph database
-is created or updated.

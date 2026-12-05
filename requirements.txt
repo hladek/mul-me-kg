@@ -1,4 +1,5 @@
 cogdb
 datasets
-openai
+openai>=2
+pydantic>=2
 python-dotenv
