@@ -1,33 +1,53 @@
-Extract the clinical information actually present in this section using the
-categories available in the supplied schema:
-- Therapeutic indications -> indications, with conditions and applicability.
-  Keep eligible patient groups within the relevant source-backed values.
-  Keep prevention and treatment settings distinct.
-- Posology, dosage, administration -> dosage. Separate regimens by patient group,
-  indication, route, and treatment phase. Retain adjustment thresholds,
-  missed-dose instructions, preparation, and administration instructions.
-- Explicit contraindications -> contraindications. Do not promote precautions
-  into prohibitions. Retain hypersensitivity and concomitant-treatment details.
-- Warnings and precautions -> warnings. Preserve conditions, applicability,
-  patient-group qualifiers, risk, recommendations, and monitoring when stated.
-- Interactions -> interactions. Preserve named partners/classes, direction,
-  affected substances or parameters, effects, consequences, and management.
-- Fertility, pregnancy, lactation, driving, and machine use -> warnings when
-  explicit precautions or risks are stated.
-- Undesirable effects/adverse reactions -> adverse_reactions. Extract individual
-  events with stated frequencies and patient-group qualifiers, preserving table associations.
-  Do not confuse frequency with severity or clinical seriousness. Preserve
-  uncertain causal associations in the relevant attributes and evidence.
-- Overdose -> overdose. Preserve reported manifestations, management or
-  treatment, and information about reported cases when stated.
-- Pharmacodynamic properties -> pharmacodynamics. Preserve the stated
-  pharmacotherapeutic group, mechanism of action, effects, and efficacy/safety
-  findings.
-- Pharmacokinetic properties -> pharmacokinetics. Preserve absorption,
-  distribution, metabolism, elimination, and properties stated for named patient
-  groups within the source-backed values.
-- Preclinical safety data -> preclinical_safety. Preserve findings and any
-  stated safety pharmacology, toxicology, genotoxicity, carcinogenicity, or
-  reproductive/developmental toxicity details.
-Use null for absent optional attributes. Do not infer unstated associations.
-In veterinary texts, follow headings and preserve the stated target species.
+Use the clinical categories available in the supplied schema. Extract each
+distinct fact once, in source order. Keep connected details in one entry when
+they describe the same fact and apply under the same conditions. Split entries
+when the population, species, indication, treatment phase, or applicable
+conditions change. Avoid carrying an attribute from one entry into another
+unless the source explicitly applies it to both.
+
+For tables and lists, use row, column, and group headings in the section body
+to resolve relationships. Quote each value from its own cell, item, or heading.
+When the layout leaves an association unclear, leave the affected attribute
+null or its list empty and keep independently supported details.
+
+- indications. Quote the disease, condition, or prevention target in
+  conditions. Use applicability for stated eligibility, treatment line,
+  combination therapy, and diagnostic criteria. Keep treatment and prevention
+  separate when the source gives different purposes or eligibility.
+- dosage. Separate regimens by group, indication, route, and treatment phase.
+  Keep the amount, unit, range, or stated calculation basis together in dose
+  and preserve timing in frequency. Use adjustment for titration thresholds,
+  missed doses, and explicit statements about whether adjustment is needed.
+  Use administration_instructions for preparation, technique, or food timing.
+  Populate a nested indication only when the text directly links the regimen
+  to a condition that can itself be quoted.
+- contraindications. Extract explicit prohibitions and quote the prohibited
+  conditions or circumstances. Preserve limiting qualifiers in applicability.
+- warnings. Keep the trigger, affected group, stated risk, recommended action,
+  and monitoring in their corresponding fields. Retain the degree of caution,
+  exceptions, and monitoring timing or thresholds. In fertility, pregnancy,
+  lactation, driving, and machine-use sections, capture explicitly stated risks
+  or precautions.
+- interactions. Quote the interacting agents and the stated direction with the
+  affected substance or parameter. Keep effect, clinical_consequence, and
+  recommendation distinct. Populate each only when the source gives that detail
+  for the named agents.
+- adverse_reactions. Create one entry per event and distinct applicable
+  population or frequency. Copy the associated frequency category or estimate
+  verbatim, including an explicit statement that the frequency is unknown.
+  Use severity for stated intensity or grade. Preserve qualifiers about
+  uncertain causation, the reported population, or the source of the report.
+- overdose. Keep reported manifestations, management, and case details in
+  their respective fields. Retain any stated uncertainty, dose, or timing that
+  qualifies a report or instruction.
+- pharmacodynamics. Keep the therapeutic group, mechanism, observed effects,
+  and clinical findings distinct. Preserve the population, comparator,
+  endpoint, and timing when they qualify a clinical result.
+- pharmacokinetics. Use the field for the stated process and preserve relevant
+  units, sampling conditions, and population. Use pharmacokinetic_properties
+  for other stated properties. Keep values separate when reported for
+  different populations or conditions.
+- preclinical_safety. Use the specific safety field when the finding fits one.
+  Use findings for other relevant observations. Keep species, exposure, and
+  stated limitations attached to the result. Preserve the distinction between
+  an effect that was not observed and an outcome that was not investigated.
