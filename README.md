@@ -38,17 +38,19 @@ interpretable are a key research direction for robust and trustworthy systems.
 
 ## Research plan
 
-### Phase 1: Generate knowledge in a multilingual setting
+### Phase 1: Generate knowledge in a cross and multilingual setting
 
 We could automatically create knowledge graphs for multiple languages and
 compare them using the same ontology and a parallel corpus.
 
-1. Finish the ontology and rule extraction framework.  
-2. Set up manual annotation. Annotate several items in multiple languages.  
-3. Evaluate the quality of automatically generated knowledge across scenarios.
+1. Automatically translate established mono-lingual knowledge graph benchmark. We can prepare multiple data sets. 
+2. Manually verify the translation. We will obtain aligned corpus in multiple languages and reference results. We will know the quality of the translation. We will have "silver" and "golden" examples.
+3. Evaluate quality of knowledge graph generation for several language models for each language in monolingual scenarion. Compare it with the general performance of the language model for the given language.
+4. Evaluate KG generation in cross-lingual scenario. If we don't have any or only small data for the given language, how good is the KG generation ?
 
 Possible research questions:
 
+- To what extent do multilingual language models construct semantically equivalent knowledge graphs from parallel documents?
 - How does the quality of the generated knowledge correlate with the quality of the language model?  
 - What are the differences among knowledge graphs in multiple languages?  
 - Can knowledge graphs be transferred into different languages by machine translation?
@@ -58,7 +60,7 @@ Possible research questions:
 Use the dataset and knowledge graphs to build and evaluate a cross-lingual or
 multilingual question-answering system:
 
-1. Propose GraphRAG for medical question answering.  
+1. Propose GraphRAG 
 2. Create or adapt an evaluation dataset. Each question should have expected
    answers, relevant documents, and relevant knowledge.
 3. Evaluate the QA system across multiple scenarios.
