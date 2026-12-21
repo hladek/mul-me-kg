@@ -143,7 +143,8 @@ class ParserTests(unittest.TestCase):
             root = Path(tmp)
             source, output, report = [root / name for name in ['in.jsonl', 'out.jsonl', 'report.json']]
             source.write_text(json.dumps({'name':'Drug', 'en':'**4.8 Undesirable effects** Text', 'sk':''})+'\n')
-            subprocess.run([sys.executable, 'parse_package_inserts.py', '--input', str(source),
+            script = Path(__file__).resolve().parents[1] / 'parse_package_inserts.py'
+            subprocess.run([sys.executable, str(script), '--input', str(source),
                             '--output', str(output), '--report', str(report)], check=True, capture_output=True)
             self.assertEqual(json.loads(output.read_text())['en']['sections'][0]['number'], '4.8')
             self.assertEqual(json.loads(report.read_text())['records'], 1)
