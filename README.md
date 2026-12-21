@@ -76,19 +76,13 @@ Possible research questions:
 * Help select an existing evaluation dataset or create a new one.
 * Contribute to any stage of the experiment plan, experiments, or paper writing.
 
-## Resources
+## Datasets
 
-### Data
-
-* Parallel corpus of extracted text from English and Slovak EMA package inserts: https://huggingface.co/datasets/multilingual-medical-kg/pil-spc
-* Can be extended to include additional EMA languages.
-
-### Other datasets
-
-| Dataset | Language / size | Annotations | Fit for your project |
-|---|---|---|---|
-| **[Text2KGBench](https://github.com/cenguix/Text2KGBench)** | English. Wikidata-TekGen has 13,474 sentences and DBpedia-WebNLG has 4,860. | Sentences paired with reference knowledge graph triples across 10 Wikidata-TekGen and 19 DBpedia-WebNLG ontologies. | General-domain benchmark for evaluating triple extraction and adherence to a supplied ontology. |
-| **[DWIE](https://huggingface.co/datasets/DFKI-SLT/DWIE)** | English, 802 Deutsche Welle news articles | Named entities, coreference clusters, relations between entities, and Wikipedia links. | General-domain benchmark for extracting entities and relations across sentences in a document. |
+- **Re-DocRED-SK.** Slovak machine translation of Re-DocRED with approximately 1,000 examples annotated for entities and relations. It supports evaluation of document-level relation extraction in Slovak. [Tan et al. (2022), *Revisiting DocRED – Addressing the False Negative Problem in Relation Extraction*](https://aclanthology.org/2022.emnlp-main.580/).
+- **OSKGC-SK.** Slovak machine translation of OSKGC with approximately 2,030 examples. The benchmark pairs text with subject–predicate–object triples and uses a predefined ontology schema to evaluate triple extraction. [Wang and Iwaihara (2025), *OSKGC: A Benchmark for Ontology Schema-based Knowledge Graph Construction from Text*](https://ceur-ws.org/Vol-4041/paper1.pdf).
+- **Text2KGBench.** English benchmark for triple extraction and adherence to a supplied ontology. It pairs sentences with reference triples across two collections. Wikidata-TekGen has 13,474 sentences and 10 ontologies, and DBpedia-WebNLG has 4,860 sentences and 19 ontologies. [Text2KGBench on GitHub](https://github.com/cenguix/Text2KGBench).
+- **DWIE.** Benchmark for extracting entities and relations across sentences in a document. It contains 802 English-language Deutsche Welle news articles with annotations for named entities, coreference clusters, relations, and Wikipedia links. [DWIE on Hugging Face](https://huggingface.co/datasets/DFKI-SLT/DWIE).
+- **EMA package inserts (PIL/SPC).** Parallel corpus of text extracted from English and Slovak EMA package inserts. The corpus can be extended to additional EMA languages. [Dataset on Hugging Face](https://huggingface.co/datasets/multilingual-medical-kg/pil-spc).
 
 
 ## Tools and papers
